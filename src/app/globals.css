@@ -2222,6 +2222,11 @@ button[aria-busy="true"]:disabled {
   .stat-op { display: inline-flex; }
 }
 
+/* A bill worked through as one sum: as many columns as it has terms. */
+@media (min-width: 760px) {
+  .stat-strip.is-check { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+}
+
 /* The line where month-scoped figures end and the long view begins. */
 .section-rule {
   display: flex;

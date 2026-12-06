@@ -3,15 +3,17 @@
 /**
  * Responses kept in memory for this tab, so moving between pages shows what was
  * already loaded instead of fetching it again. Any change made through the API
- * clears it, here and in other open tabs, and an entry also lapses after a few
- * minutes in case something changed on another device. Never written to disk.
+ * clears it, here and in other open tabs, and an entry also lapses after half an
+ * hour in case something changed on another device. Never written to disk.
  */
 const cache = new Map<string, { at: number; data: unknown }>();
 /** Reads already on their way, so two components asking at once share one request. */
 const pending = new Map<string, Promise<unknown>>();
-const MAX_AGE_MS = 5 * 60_000;
+const MAX_AGE_MS = 30 * 60_000;
 /** Read live every time: whether the session is still valid is the point of asking. */
 const UNCACHED = /^\/api\/auth\//;
+/** Writes that change no data: keeping the session alive is not a reason to refetch. */
+const KEEPS_CACHE = new Set(["/api/auth/session"]);
 
 let channel: BroadcastChannel | null = null;
 /** Bumped on every clear, so a read that was in flight across a change is not kept. */
@@ -38,7 +40,7 @@ export function installApiCacheInvalidation() {
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(url, window.location.href).pathname;
-    if (method === "GET" || !path.startsWith("/api/")) return original(input, init);
+    if (method === "GET" || !path.startsWith("/api/") || KEEPS_CACHE.has(path)) return original(input, init);
     try {
       return await original(input, init);
     } finally {

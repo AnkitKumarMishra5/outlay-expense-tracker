@@ -80,10 +80,7 @@ export default function Dashboard() {
       live = false;
     };
   }, [month, cardId, onExpired]);
-  useEffect(() => {
-    if (!checked) return;
-    return loadTimeline();
-  }, [checked, loadTimeline]);
+  useEffect(loadTimeline, [loadTimeline]);
 
   const loadRail = useCallback(() => {
     const q = new URLSearchParams(month ? { month } : { range });
@@ -94,12 +91,9 @@ export default function Dashboard() {
       }
     });
   }, [month, range, onExpired]);
-  useEffect(() => {
-    if (checked) loadRail();
-  }, [checked, loadRail]);
-  useEffect(() => {
-    if (checked) load();
-  }, [checked, load]);
+  // Every read starts at once; the profile check only decides what is shown.
+  useEffect(loadRail, [loadRail]);
+  useEffect(load, [load]);
 
 
   const cardStats = useMemo(() => {

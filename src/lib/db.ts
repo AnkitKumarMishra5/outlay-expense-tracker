@@ -1,4 +1,5 @@
 import { NOT_PAYMENT_PATTERN, PAYMENT_PATTERN } from "./categories";
+import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { errorText, log } from "./log";
 
@@ -170,16 +171,35 @@ function wrap(run: (text: string, values: unknown[]) => Promise<{ rows: unknown[
   };
 }
 
+/**
+ * Names this exact set of schema and migration statements. Once a run of them
+ * has committed, later cold starts see the name and skip straight to serving,
+ * one query instead of one per statement. Any edit to either list changes it.
+ */
+const SCHEMA_VERSION = `schema:${createHash("sha256").update([...SCHEMA, ...MIGRATIONS].join("\u0000")).digest("hex").slice(0, 16)}`;
+
 async function init(p: Pool): Promise<void> {
   const started = Date.now();
   const c = await p.connect();
   try {
+    const applied = await c
+      .query("SELECT 1 FROM app_migrations WHERE name = $1", [SCHEMA_VERSION])
+      .then((r) => (r.rowCount ?? 0) > 0)
+      .catch(() => false);
+    if (applied) {
+      log.info("db.ready", { ms: Date.now() - started, migrated: false });
+      return;
+    }
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(7314289)");
     for (const stmt of SCHEMA) await c.query(stmt);
     for (const stmt of MIGRATIONS) await c.query(stmt);
+    await c.query(
+      "INSERT INTO app_migrations (name, applied_at) VALUES ($1, now()::text) ON CONFLICT (name) DO NOTHING",
+      [SCHEMA_VERSION]
+    );
     await c.query("COMMIT");
-    log.info("db.ready", { ms: Date.now() - started });
+    log.info("db.ready", { ms: Date.now() - started, migrated: true });
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     log.error("db.init_failed", { error: errorText(e) });

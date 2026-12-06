@@ -8,7 +8,8 @@ import Link from "next/link";
 import { CATEGORIES } from "@/lib/categories";
 import CategorySelect from "@/components/CategorySelect";
 import AiSweep from "@/components/AiSweep";
-import { inr } from "@/lib/format";
+import BillCheck from "@/components/BillCheck";
+import { inr, printedInr, wholeRupees } from "@/lib/format";
 import MonthPicker from "@/components/MonthPicker";
 import { CardRow } from "@/lib/types";
 import { getJson } from "@/lib/api";
@@ -43,6 +44,8 @@ interface StatementRow {
   total_due: number | null;
   /** Left from the bill before, after its payments. */
   carried: number | null;
+  total_debits: number | null;
+  total_credits: number | null;
   txn_count: number;
 }
 
@@ -62,6 +65,9 @@ export default function TransactionsPage() {
   const [statements, setStatements] = useState<StatementRow[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState({ total: 0, debits: 0, credits: 0, payments: 0 });
+  /** Which filters the summary above was counted for, so a stale one is never compared. */
+  const [summaryFor, setSummaryFor] = useState<string | null>(null);
+  const [statementsLoaded, setStatementsLoaded] = useState(false);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -91,7 +97,11 @@ export default function TransactionsPage() {
   useEffect(() => {
     getJson<{ cards: CardRow[] }>("/api/cards", onExpired).then((d) => d && setCards(d.cards ?? []));
     getJson<{ statements: StatementRow[] }>("/api/statements", onExpired).then(
-      (d) => d && setStatements(d.statements ?? [])
+      (d) => {
+        if (!d) return;
+        setStatements(d.statements ?? []);
+        setStatementsLoaded(true);
+      }
     );
     // A month means the statement month everywhere, and the page opens on the
     // latest one rather than on the whole history.
@@ -114,6 +124,7 @@ export default function TransactionsPage() {
     if (order === "asc") p.set("sort", "asc");
     return p.toString();
   }, [cardId, statementId, category, type, search, offset, month, order]);
+  const filterKey = `${cardId}|${statementId}|${category}|${type}|${search}|${month}`;
 
   const load = useCallback(() => {
     if (month === undefined) return;
@@ -131,8 +142,9 @@ export default function TransactionsPage() {
       setRows((prev) => (d.offset > 0 ? [...prev, ...d.transactions] : d.transactions));
       setMore(d.more);
       setSummary({ total: d.total, debits: d.debits, credits: d.credits, payments: d.payments ?? 0 });
+      setSummaryFor(filterKey);
     });
-  }, [query, onExpired, month]);
+  }, [query, onExpired, month, filterKey]);
 
   useEffect(load, [load]);
 
@@ -145,6 +157,8 @@ export default function TransactionsPage() {
 
   const inView = statementId ? statements.filter((s) => s.id === statementId) : visibleStatements;
   const reconcile =
+    statementsLoaded &&
+    summaryFor === filterKey &&
     !category && !type && !search && month && inView.length > 0 && inView.every((s) => s.total_due != null)
       ? (() => {
           const printed = inView.reduce((a, s) => a + Number(s.total_due), 0);
@@ -156,6 +170,16 @@ export default function TransactionsPage() {
             .filter((s) => s.carried != null && Math.abs(Number(s.carried)) >= 1)
             .map((s) => ({ id: s.id, label: s.card_label, amount: Number(s.carried) }));
           const carried = carriedIn.reduce((a, c) => a + c.amount, 0);
+          // Banks that print the bill in whole rupees, so paise differ from the rows.
+          const rounders = inView
+            .filter(
+              (s) =>
+                wholeRupees(Number(s.total_due)) &&
+                (!wholeRupees(Number(s.total_debits ?? 0)) || !wholeRupees(Number(s.total_credits ?? 0)))
+            )
+            .map((s) => s.card_label);
+          const settled = Math.abs(net - printed) < slack ? net : net + carried;
+          const roundingGap = Math.abs(printed - settled) >= 0.005 && rounders.length > 0;
           return {
             printed,
             refunds,
@@ -166,6 +190,10 @@ export default function TransactionsPage() {
             withCarried: net + carried,
             off: Math.abs(net + carried - printed),
             slack,
+            rounders,
+            roundingGap,
+            printedText: inView.length === 1 ? printedInr(printed) : inr(printed, 2),
+            single: inView.length === 1,
           };
         })()
       : null;
@@ -207,17 +235,17 @@ export default function TransactionsPage() {
               <span className="text-muted"> · </span>
               <span className="tabular text-good">{inr(summary.credits)}</span> credits
               {/* Both parts live inside credits, so they read as a breakdown of it. */}
-              {summary.payments > 0 && summary.credits - summary.payments > 1 && (
+              {!reconcile && summary.payments > 0 && summary.credits - summary.payments > 1 && (
                 <span className="text-muted">
                   {" ("}
                   <span className="tabular text-ink2">{inr(summary.payments)}</span> payments +{" "}
                   <span className="tabular text-ink2">{inr(summary.credits - summary.payments)}</span> refunds &amp; cashbacks)
                 </span>
               )}
-              {summary.payments > 0 && summary.credits - summary.payments <= 1 && (
+              {!reconcile && summary.payments > 0 && summary.credits - summary.payments <= 1 && (
                 <span className="text-muted"> (all payments)</span>
               )}
-              {summary.payments === 0 && <span className="text-muted"> (all refunds &amp; cashbacks)</span>}
+              {!reconcile && summary.payments === 0 && <span className="text-muted"> (all refunds &amp; cashbacks)</span>}
             </>
           )}
         </p>
@@ -228,38 +256,7 @@ export default function TransactionsPage() {
           </Link>
         </span>
       </div>
-      {reconcile && (
-        <div className="-mt-2 space-y-0.5 text-sm text-ink2">
-          <p>
-            Statement due <span className="tabular font-medium text-ink">{inr(reconcile.printed, 2)}</span>
-            <span className="text-muted"> · </span>
-            spends <span className="tabular">{inr(summary.debits, 2)}</span> − refunds &amp; cashbacks{" "}
-            <span className="tabular">{inr(reconcile.refunds, 2)}</span> ={" "}
-            <span className="tabular font-medium text-ink">{inr(reconcile.net, 2)}</span>{" "}
-            {reconcile.matchesAlone && <span className="text-good">✓ matches</span>}
-          </p>
-          <p className="text-muted">
-            Payments <span className="tabular text-ink2">{inr(summary.payments, 2)}</span> went to earlier bills, so they are not counted above.
-            {!reconcile.matchesAlone && (
-              <>
-                {" "}
-                {reconcile.carried >= 0 ? "Left unpaid" : "In credit"} from last bill{" "}
-                <span className="tabular text-ink2">{inr(Math.abs(reconcile.carried), 2)}</span>
-                {reconcile.carriedIn.length > 0 && (
-                  <> ({reconcile.carriedIn.map((c) => `${c.label} ${inr(c.amount, 2)}`).join(", ")})</>
-                )}
-                : {inr(reconcile.net, 2)} {reconcile.carried >= 0 ? "+" : "−"} {inr(Math.abs(reconcile.carried), 2)} ={" "}
-                <span className="tabular font-medium text-ink">{inr(reconcile.withCarried, 2)}</span>{" "}
-                {reconcile.off < reconcile.slack ? (
-                  <span className="text-good">✓ matches</span>
-                ) : (
-                  <span className="text-bad">✗ off by {inr(reconcile.off, 2)}</span>
-                )}
-              </>
-            )}
-          </p>
-        </div>
-      )}
+      {reconcile && <BillCheck r={reconcile} spends={summary.debits} payments={summary.payments} />}
 
       <div className="card space-y-4 p-4 sm:p-5">
         {/* Which statement month, and which side of the ledger. The rest narrows within it. */}
