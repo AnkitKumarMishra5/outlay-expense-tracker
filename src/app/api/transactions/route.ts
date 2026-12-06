@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { decryptOrNull } from "@/lib/crypto";
-import { PAYMENT_PATTERN } from "@/lib/categories";
 
 const PAGE = 50;
 
@@ -65,9 +64,9 @@ export async function GET(req: NextRequest) {
       `SELECT COUNT(*)::int AS n,
               COALESCE(SUM(CASE WHEN t.type='debit' THEN t.amount END), 0) AS debits,
               COALESCE(SUM(CASE WHEN t.type='credit' THEN t.amount END), 0) AS credits,
-              COALESCE(SUM(CASE WHEN t.type='credit' AND t.description ~* $${args.length + 1} THEN t.amount END), 0) AS payments
+              COALESCE(SUM(CASE WHEN t.type='credit' AND t.category = 'Payments' THEN t.amount END), 0) AS payments
        FROM transactions t ${W}`,
-      [...args, PAYMENT_PATTERN]
+      args
     ),
     c.execute(
       `SELECT DISTINCT statement_month AS month

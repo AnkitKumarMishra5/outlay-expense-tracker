@@ -1,5 +1,6 @@
 import { SPEND_CATEGORIES, matchRule, type CategoryRule } from "./categories";
 import { redact } from "./parser";
+import { errorText, log } from "./log";
 
 const CATEGORY_SYSTEM = `You assign spending categories to Indian credit card statement rows.
 Every row is a charge. Payments, refunds and cashbacks never reach you.
@@ -34,8 +35,9 @@ async function callModel(
   system: string
 ): Promise<unknown[] | "unreachable" | "unusable"> {
   let res: Response;
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  const started = Date.now();
   try {
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -51,7 +53,7 @@ async function callModel(
       signal: AbortSignal.timeout(45_000),
     });
   } catch (err) {
-    console.error("[ai] Gemini request failed:", err);
+    log.error("ai.call_failed", { model, rows: payload.length, ms: Date.now() - started, error: errorText(err) });
     return "unreachable";
   }
   if (!res.ok) {
@@ -59,15 +61,25 @@ async function callModel(
     try {
       message = String((await res.json())?.error?.message ?? "");
     } catch {}
-    console.error(`[ai] Gemini answered ${res.status}: ${message}`);
+    log.error("ai.call_failed", { model, rows: payload.length, ms: Date.now() - started, status: res.status, error: message });
     return "unreachable";
   }
   try {
     const data = await res.json();
+    log.info("ai.call", {
+      model,
+      rows: payload.length,
+      ms: Date.now() - started,
+      inputTokens: data.usageMetadata?.promptTokenCount,
+      outputTokens: data.usageMetadata?.candidatesTokenCount,
+    });
     const text = (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
     const parsed = JSON.parse(text || "{}");
-    return Array.isArray(parsed.categories) ? parsed.categories : "unusable";
-  } catch {
+    if (Array.isArray(parsed.categories)) return parsed.categories;
+    log.warn("ai.answer_unusable", { model, rows: payload.length });
+    return "unusable";
+  } catch (err) {
+    log.warn("ai.answer_unusable", { model, rows: payload.length, error: err instanceof Error ? err.name : "unknown" });
     return "unusable";
   }
 }
@@ -84,7 +96,7 @@ export async function aiCategorize(
 ): Promise<AiOutcome> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) {
-    console.error("[ai] GEMINI_API_KEY is not set");
+    log.error("ai.not_configured", { reason: "GEMINI_API_KEY is not set" });
     return { status: "unreachable" };
   }
   if (rows.length === 0) return { status: "unreachable" };

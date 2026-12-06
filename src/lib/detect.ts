@@ -44,17 +44,47 @@ const STATEMENT_MARKERS = [
  * list beats inferring from prose.
  */
 const PRODUCTS = [
-  "Amazon Pay", "Swiggy", "Tata Neu Infinity", "Tata Neu", "Flipkart Axis", "Myntra Kotak",
-  "Infinia", "Diners Club Black", "Diners Club Privilege", "Regalia Gold", "Regalia",
-  "Millennia", "MoneyBack", "Freedom", "Pixel Play", "Pixel Go", "Pixel", "Biz Black", "Biz Power",
-  "Atlas", "Magnus Burgundy", "Magnus", "Reserve", "Select", "Neo", "Ace", "Vistara",
-  "Coral", "Rubyx", "Sapphiro", "Emeralde", "Expressions", "MakeMyTrip ICICI",
-  "Zenith", "LIT", "Ultimate", "Wealth", "Club Vistara", "First Wealth", "First Select",
-  "SimplyCLICK", "SimplySAVE", "PRIME", "Cashback", "BPCL Octane", "IRCTC",
-  "Marquee", "League", "Pioneer", "Scapia", "Eterna", "Legend", "Indulge", "Pinnacle",
-  "Platinum Travel", "Gold Charge", "Membership Rewards", "SmartEarn", "Rewards Plus",
-  "EazyDiner", "Times Black", "Aurum", "Elite", "Prosperity", "Moneyback+",
+  "Infinia", "Diners Club Black", "Diners Club Privilege", "Diners ClubMiles", "Regalia Gold", "Regalia",
+  "Millennia", "MoneyBack+", "MoneyBack", "Moneyback+", "Freedom", "Pixel Play", "Pixel Go", "Pixel",
+  "Biz Black", "Biz Power", "Biz Grow", "Biz First", "Tata Neu Infinity", "Tata Neu Plus", "Tata Neu",
+  "Swiggy BLCK", "Swiggy ORNGE", "Swiggy", "Marriott Bonvoy", "PhonePe", "IndianOil", "Shoppers Stop Black",
+  "Shoppers Stop", "6E Rewards XL", "6E Rewards", "IRCTC", "Paytm", "Times Black", "UPI RuPay",
+  "Amazon Pay", "Coral", "Rubyx", "Sapphiro", "Emeralde Private", "Emeralde", "Platinum Chip",
+  "HPCL Super Saver", "HPCL", "Adani One", "Manchester United", "Emirates Skywards", "MakeMyTrip",
+  "MakeMyTrip ICICI", "Expressions",
+  "SimplyCLICK", "SimplySAVE", "Cashback", "Elite", "PRIME", "Aurum", "Miles Elite", "Miles Prime", "Miles",
+  "BPCL Octane", "BPCL", "Air India", "Flipkart SBI", "Eternal", "Reliance", "Club Vistara", "Vistara",
+  "Etihad Guest", "Yatra", "Titan", "Apollo", "Pulse", "Google Pay Flex",
+  "Magnus Burgundy", "Magnus", "Reserve", "Atlas", "Select", "Privilege", "Ace", "Neo", "MY Zone",
+  "Flipkart Axis", "Flipkart", "Airtel Axis", "Airtel", "Samsung", "IndiGo", "Scapia", "Horizon",
+  "Olympus", "Primus", "Rewards",
+  "Myntra Kotak", "Myntra", "White Reserve", "Zen Signature", "League", "811", "Essentia",
+  "PVR INOX", "Mojo", "Solitaire", "Cashback+",
+  "Wealth", "First Wealth", "First Select", "First Classic", "First Millennia", "Diamond Reserve",
+  "Mayura", "Ashva", "Gaj", "Private", "WOW", "Power+", "Swyp", "LIC Select", "LIC Classic",
+  "Legend", "Pinnacle", "Pioneer", "Tiger", "Avios", "Aura Edge", "Platinum Aura", "EazyDiner",
+  "Celesta", "Crest", "Iconia", "Nexxt", "Samman", "Indulge",
+  "World Safari", "Icon", "Edition", "Platinum Maxima", "Insignia", "Apex", "SaveMax Pro", "SaveMax",
+  "Play", "Fun+", "Cookies", "Duet",
+  "Zagg", "RESERV", "Marquee", "Prosperity",
+  "Zenith+", "Zenith", "LIT", "Altura Plus", "Altura", "Vetta", "Xcite", "Ananta", "Eterna",
+  "Signet", "MagniFi", "Scapia Federal",
+  "Ultimate", "Platinum Travel", "Gold Charge", "Membership Rewards", "SmartEarn", "Rewards Plus",
 ];
+
+/**
+ * Names that are also merchants, so they turn up in transaction rows. These
+ * count only when "card" sits within a few words after them, or right before.
+ */
+const BRANDS = new Set([
+  "Swiggy", "Swiggy BLCK", "Swiggy ORNGE", "Amazon Pay", "Flipkart", "Flipkart Axis", "Flipkart SBI",
+  "Myntra", "Myntra Kotak", "Tata Neu", "Tata Neu Plus", "Tata Neu Infinity", "IRCTC", "BPCL", "BPCL Octane",
+  "IndianOil", "HPCL", "HPCL Super Saver", "Paytm", "PhonePe", "Airtel", "Airtel Axis", "Samsung", "IndiGo",
+  "Air India", "Vistara", "Club Vistara", "Emirates Skywards", "MakeMyTrip", "MakeMyTrip ICICI", "Yatra",
+  "Shoppers Stop", "Shoppers Stop Black", "Marriott Bonvoy", "Adani One", "Reliance", "Scapia",
+  "Scapia Federal", "Google Pay Flex", "Etihad Guest", "Titan", "Apollo", "PVR INOX", "Eternal",
+  "Manchester United", "6E Rewards", "6E Rewards XL", "LIC Select", "LIC Classic",
+]);
 
 const PRODUCT_NOISE =
   /\b(?:bank|card|credit|statement|limited|ltd|account|welcome|dear|page|days|monthly|generation|your|the|of|for|and|will|please|refer|details|terms)\b/i;
@@ -69,12 +99,20 @@ function detectProduct(head: string, bankId: string | null): string | null {
   const NEEDS_CONTEXT = new Set([
     "Ace", "Neo", "Select", "Reserve", "Freedom", "PRIME", "Elite", "LIT",
     "Legend", "Indulge", "Pinnacle", "Wealth", "Ultimate", "Prosperity",
+    "Privilege", "Rewards", "Miles", "Pulse", "Icon", "Edition", "Apex", "Crest", "Tiger",
+    "Private", "Mojo", "Horizon", "Olympus", "Primus", "Signet", "Insignia", "Swyp", "WOW",
+    "Gaj", "Essentia", "Solitaire", "Celesta", "Iconia", "Nexxt", "League", "Play", "Duet",
+    "Cookies", "Cashback", "Coral", "Atlas", "Avios", "Samman", "811", "Marquee", "Zagg",
   ]);
   for (const product of [...PRODUCTS].sort((a, b) => b.length - a.length)) {
     const escaped = product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const hit = new RegExp(`\\b${escaped}\\b`, "i").exec(flat);
     if (!hit) continue;
-    if (NEEDS_CONTEXT.has(product)) {
+    if (BRANDS.has(product)) {
+      const after = flat.slice(hit.index + hit[0].length, hit.index + hit[0].length + 60);
+      const before = flat.slice(Math.max(0, hit.index - 20), hit.index);
+      if (!/^\W*(?:\S+\s+){0,3}?(?:credit\s+)?cards?\b/i.test(after) && !/\bcard\W*$/i.test(before)) continue;
+    } else if (NEEDS_CONTEXT.has(product)) {
       const around = flat.slice(Math.max(0, hit.index - 40), hit.index + product.length + 40);
       if (!/card/i.test(around)) continue;
     }

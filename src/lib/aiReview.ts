@@ -1,8 +1,8 @@
 import { db } from "./db";
 import { aiCategorize } from "./ai";
 import { AiState, aiConfigured, aiState, releaseAi, reserveAi } from "./aiQuota";
-import { revalidate } from "./revalidate";
 import { loadRules } from "./categoryRules";
+import { log } from "./log";
 
 export interface AiChange {
   id: string;
@@ -15,7 +15,8 @@ export interface AiStatementResult {
   id: string;
   cardId: string;
   reviewed: number;
-  changed: number;
+  /** Suggestions only. Nothing is written until the reader applies them. */
+  suggested: number;
   changes: AiChange[];
   /** Set when the statement was not sent to the model. */
   skipped?: "no-reviews-left" | "no-transactions";
@@ -31,8 +32,8 @@ export interface AiReviewResult {
 }
 
 /**
- * Review the categories of one or more saved statements in a single model
- * call. Each card involved spends one of its monthly reviews, taken before the
+ * Ask for category suggestions on one or more saved statements in a single
+ * model call. Nothing is saved here; the reader applies what they approve. Each card involved spends one of its monthly reviews, taken before the
  * call and handed back only if the model was never reached.
  */
 export async function reviewStatements(userId: string, statementIds: string[]): Promise<AiReviewResult> {
@@ -68,7 +69,7 @@ export async function reviewStatements(userId: string, statementIds: string[]): 
   const rows: { id: string; description: string; category: string; statementId: string }[] = [];
   for (const [id, cardId] of cardOf) {
     if (!reserved.has(cardId)) {
-      statements.push({ id, cardId, reviewed: 0, changed: 0, changes: [], skipped: "no-reviews-left" });
+      statements.push({ id, cardId, reviewed: 0, suggested: 0, changes: [], skipped: "no-reviews-left" });
       continue;
     }
     // Credits are Credits by their type, so only charges are worth asking about.
@@ -77,13 +78,13 @@ export async function reviewStatements(userId: string, statementIds: string[]): 
       [id, userId]
     );
     if (!rs.rows.length) {
-      statements.push({ id, cardId, reviewed: 0, changed: 0, changes: [], skipped: "no-transactions" });
+      statements.push({ id, cardId, reviewed: 0, suggested: 0, changes: [], skipped: "no-transactions" });
       continue;
     }
     for (const r of rs.rows) {
       rows.push({ id: r.id as string, description: r.description as string, category: r.category as string, statementId: id });
     }
-    statements.push({ id, cardId, reviewed: rs.rows.length, changed: 0, changes: [] });
+    statements.push({ id, cardId, reviewed: rs.rows.length, suggested: 0, changes: [] });
   }
 
   if (!rows.length) {
@@ -125,19 +126,17 @@ export async function reviewStatements(userId: string, statementIds: string[]): 
     .filter((r) => outcome.categories.has(r.id) && outcome.categories.get(r.id) !== r.category)
     .map((r) => ({ ...r, to: outcome.categories.get(r.id)! }));
 
-  if (changes.length) {
-    await c.tx(async (q) => {
-      for (const r of changes) {
-        await q("UPDATE transactions SET category = $1 WHERE id = $2 AND user_id = $3", [r.to, r.id, userId]);
-      }
-      for (const id of new Set(changes.map((r) => r.statementId))) await revalidate(q, userId, id);
-    });
-    for (const r of changes) {
-      const s = byStatement.get(r.statementId)!;
-      s.changed++;
-      s.changes.push({ id: r.id, description: r.description, from: r.category, to: r.to });
-    }
+  for (const r of changes) {
+    const s = byStatement.get(r.statementId)!;
+    s.suggested++;
+    s.changes.push({ id: r.id, description: r.description, from: r.category, to: r.to });
   }
 
+  log.info("ai.review", {
+    userId,
+    statements: statements.length,
+    reviewed: rows.length,
+    suggested: changes.length,
+  });
   return { ok: true, statements, cards };
 }

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { currentUserId, unauthorized } from "@/lib/auth";
-import { CATEGORIES, FEE_RE, INTL_RE } from "@/lib/categories";
+import { CATEGORIES, CREDIT_CATEGORIES, FEE_RE, INTL_RE } from "@/lib/categories";
 import { revalidate } from "@/lib/revalidate";
+import { log } from "@/lib/log";
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const userId = await currentUserId(req);
@@ -18,23 +19,22 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   if (!current.rows.length) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const nextType = body.type === "debit" || body.type === "credit" ? body.type : (current.rows[0].type as string);
 
-  // Credits is decided by the type, not chosen: anything the card gave back is
-  // a credit, and a charge can never be one.
   let category: string | null = null;
   if (typeof body.category === "string") {
     if (!CATEGORIES.includes(body.category as (typeof CATEGORIES)[number])) {
       return NextResponse.json({ error: "Unknown category." }, { status: 400 });
     }
-    if (nextType === "credit" && body.category !== "Credits") {
-      return NextResponse.json({ error: "A credit is always filed under Credits." }, { status: 400 });
+    const isCredit = (CREDIT_CATEGORIES as readonly string[]).includes(body.category);
+    if (nextType === "credit" && !isCredit) {
+      return NextResponse.json({ error: "A credit is filed under Payments or Credits." }, { status: 400 });
     }
-    if (nextType === "debit" && body.category === "Credits") {
-      return NextResponse.json({ error: "Credits is only for money the card gave back." }, { status: 400 });
+    if (nextType === "debit" && isCredit) {
+      return NextResponse.json({ error: "Payments and Credits are only for money the card received." }, { status: 400 });
     }
     category = body.category;
-  } else if (nextType === "credit" && current.rows[0].category !== "Credits") {
+  } else if (nextType === "credit" && !(CREDIT_CATEGORIES as readonly string[]).includes(current.rows[0].category as string)) {
     category = "Credits";
-  } else if (nextType === "debit" && current.rows[0].category === "Credits") {
+  } else if (nextType === "debit" && (CREDIT_CATEGORIES as readonly string[]).includes(current.rows[0].category as string)) {
     category = "Other";
   }
   if (category) {
@@ -78,6 +78,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     );
     if (!res.rows.length) return NextResponse.json({ error: "Not found." }, { status: 404 });
     await revalidate(q, userId, res.rows[0].statement_id as string);
+    log.info("transaction.update", { userId, transactionId: id, fields: sets.map((s) => s.split(" ")[0]).join(",") });
     return NextResponse.json({ ok: true });
   });
 }

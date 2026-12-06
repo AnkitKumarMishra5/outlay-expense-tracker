@@ -12,6 +12,7 @@ export const CATEGORIES = [
   "Insurance",
   "Fees & Charges",
   "Taxes",
+  "Payments",
   "Credits",
   "Other",
 ] as const;
@@ -19,7 +20,8 @@ export const CATEGORIES = [
 type Category = (typeof CATEGORIES)[number];
 
 /** What a charge can be. Credits is kept for money the card gave back. */
-export const SPEND_CATEGORIES = CATEGORIES.filter((c) => c !== "Credits");
+export const CREDIT_CATEGORIES = ["Payments", "Credits"] as const;
+export const SPEND_CATEGORIES = CATEGORIES.filter((c) => !(CREDIT_CATEGORIES as readonly string[]).includes(c));
 
 /** Join merchant fragments into one case-insensitive alternation. */
 const any = (...parts: string[]) => new RegExp(parts.join("|"), "i");
@@ -248,7 +250,7 @@ export function categorize(
 ): Category {
   // Money the card gave back is a credit whatever the description says, so a
   // cashback never ends up filed as a purchase or as Other.
-  if (type === "credit") return "Credits";
+  if (type === "credit") return isPayment(description) ? "Payments" : "Credits";
   // The reader's own rules come first. They were written to override what the
   // built-in list would otherwise have decided.
   const own = matchRule(
@@ -260,9 +262,33 @@ export function categorize(
   return "Other";
 }
 
-/** Paying the card back. Everything else a card credits is a refund or a cashback. */
-export const PAYMENT_PATTERN =
-  "payment received|payment thank|cc payment|card payment|bbps|autopay|neft|imps|upi credit|payment - ";
+const words = (terms: string[]) => `(^|[^a-z0-9])(${terms.join("|")})([^a-z0-9]|$)`;
+
+/**
+ * Paying the card back: a payment word or a payment rail. Written as a POSIX
+ * pattern so Postgres (~*) and JavaScript read it the same way.
+ */
+export const PAYMENT_PATTERN = words([
+  "payments?", "pymt", "pmt", "paid",
+  "bppy", "billpay", "bill ?pay", "bbps", "billdesk",
+  "net ?banking", "netbank", "nb", "ib", "mb", "mobile banking",
+  "neft", "imps", "rtgs", "upi",
+  "auto ?pay", "auto ?debit", "nach", "ecs", "e-?mandate", "standing instruction", "si",
+  "tele ?transfer", "cheque", "chq", "cash deposit",
+]);
+
+/** Money the card gave back rather than received, which is never a payment. */
+export const NOT_PAYMENT_PATTERN = words([
+  "refunds?", "refunded", "reversal", "reversed", "rev", "chargeback",
+  "cashback", "cash back", "cb", "rewards?", "points", "waiver", "waived",
+]);
+
+const PAYMENT_RE = new RegExp(PAYMENT_PATTERN, "i");
+const NOT_PAYMENT_RE = new RegExp(NOT_PAYMENT_PATTERN, "i");
+
+export function isPayment(description: string): boolean {
+  return PAYMENT_RE.test(description) && !NOT_PAYMENT_RE.test(description);
+}
 
 export const FEE_RE =
   /annual fee|joining fee|membership fee|renewal fee|late fee|late payment|over ?limit|overlimit|processing fee|service charge|cash advance fee|reward redemption fee/i;
