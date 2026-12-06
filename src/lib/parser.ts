@@ -139,7 +139,51 @@ const CREDIT_RE =
 const SKIP_RE =
   /statement of account|page \d|opening balance|closing balance|total amount due|minimum amount due|payment due date|credit limit|available credit|reward point|gstin|important information/i;
 
-export function heuristicParse(text: string, layout?: LayoutRow[], rules: CategoryRule[] = []): ParsedStatement {
+/** Where a worked example starts: RBL prints a "Sample Transaction" table, with its own 2019 rows and dues, on page 2. */
+const ILLUSTRATION_RE = /^(?:sample transactions?|illustrative example|illustration)\b/i;
+
+/**
+ * Drops every worked example, from its heading to the end of its page, from
+ * both the text and the layout. Its dates, totals and dues are made up, and
+ * read as the statement's own they replaced the real due and added 2019 rows.
+ */
+function withoutIllustrations(text: string, layout?: LayoutRow[]): { text: string; layout?: LayoutRow[] } {
+  const lines = text.split("\n");
+  const kept: string[] = [];
+  let skipping = false;
+  for (const line of lines) {
+    if (!line.trim()) skipping = false; // pages end with a blank line
+    else if (ILLUSTRATION_RE.test(line.trim())) skipping = true;
+    if (!skipping) kept.push(line);
+  }
+  if (!layout?.length) return { text: kept.join("\n"), layout };
+  const cut = new Map<number, number>();
+  for (const r of layout) {
+    if (r.cells.some((c) => ILLUSTRATION_RE.test(c.text)) && !cut.has(r.page)) cut.set(r.page, r.y);
+  }
+  return {
+    text: kept.join("\n"),
+    layout: layout.filter((r) => !cut.has(r.page) || r.y > cut.get(r.page)! + 2),
+  };
+}
+
+/**
+ * A transaction row typeset beside another column, so the line opens with that
+ * column's text: RBL prints "Card Number  XXXX50  16 Oct 2026  SWIGGY  000  204.00".
+ * Taken only when the run-up holds no figure of its own and the rest is a
+ * full dated row ending in an amount.
+ */
+const SIDE_ROW_RE = /^(.*?\S)\s{2,}(\d{1,2}\s[A-Za-z]{3}\s\d{4}\s{2,}.*\d\.\d{2})$/;
+function sideRow(line: string): string | null {
+  const m = line.match(SIDE_ROW_RE);
+  if (!m) return null;
+  const [, before, row] = m;
+  if (/\d\.\d{2}\b/.test(before) || DATE_RE.test(before) || /\d{1,2}\s[A-Za-z]{3}\s\d{4}/.test(before)) return null;
+  return row;
+}
+
+export function heuristicParse(input: string, inputLayout?: LayoutRow[], rules: CategoryRule[] = []): ParsedStatement {
+  const { text, layout } = withoutIllustrations(input, inputLayout);
   const transactions: ParsedTxn[] = [];
   const lines = text.split("\n");
   const summary = extractSummary(text, layout);
@@ -147,9 +191,17 @@ export function heuristicParse(text: string, layout?: LayoutRow[], rules: Catego
   let trailingColumn = false;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
-    const line = raw.trim();
+    let line = raw.trim();
     if (!line || SKIP_RE.test(line)) continue;
-    const head = rowStart(line, close);
+    let head = rowStart(line, close);
+    if (!head) {
+      const side = sideRow(line);
+      const sideHead = side ? rowStart(side, close) : null;
+      if (side && sideHead) {
+        line = side;
+        head = sideHead;
+      }
+    }
     if (!head) {
       // Each table header decides for the rows under it.
       if (/\bAMOUNT\b/i.test(line)) trailingColumn = TRAILING_COLUMN_RE.test(line);
@@ -412,7 +464,7 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
     statementDate: findDate(text, new RegExp(STATEMENT_DATE_LABEL)),
     dueDate: findDate(text, /payment due date|due date/),
     totalDue: findAmount(text, /total (?:amount|payment) due|total dues/),
-    minDue: findAmount(text, /minimum (?:amount|payment) due|min(?:imum)? due/),
+    minDue: findAmount(text, /minimum (?:amount|payment) due|min\.? amt\.? due|min(?:imum)? due/),
     statedDebits: findAmount(text, /total (?:debits?|purchases?(?: & other (?:debits|charges))?|spends)/),
     // "Total Payment Due" starts the same way as "Total Payments", so a due is ruled out.
     statedCredits: findAmount(text, /total (?:credits?|payments?(?: (?:&|and) other credits)?)(?!\s*(?:amount\s+)?due)/),
@@ -443,7 +495,7 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
   // by every term's figure, the previous balance first. That sentence has its
   // own reader, so this one looks for the label anywhere else.
   const nearTotal = nearLabel(text, /total amount due|total payment due|total dues/i, 6, /=/);
-  const nearMin = nearLabel(text, /minimum amount due|minimum payment due|min(?:imum)? due/i);
+  const nearMin = nearLabel(text, /minimum amount due|minimum payment due|min\.? amt\.? due|min(?:imum)? due/i);
 
   const monthFirst = (block: string | null): string | undefined => {
     if (!block) return undefined;
@@ -481,7 +533,7 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
     ? alignedCell(layout, /total amount due|total payment due|total dues?$/i, (t) => CELL_MONEY.test(t))
     : undefined;
   if (dueCell && /\bCr\b/i.test(dueCell) && summary.totalDue !== undefined) summary.totalDue = -Math.abs(summary.totalDue);
-  summary.minDue = alignedAmount(layout, /^min(?:imum)? (?:amount |payment )?dues?$/i) ?? summary.minDue;
+  summary.minDue = alignedAmount(layout, /^min(?:imum|\.)? (?:amount |amt\.? |payment )?dues?$/i) ?? summary.minDue;
   summary.statedDebits = alignedAmount(layout, DEBITS_HEADING) ?? summary.statedDebits;
   summary.statedCredits = alignedAmount(layout, CREDITS_HEADING) ?? summary.statedCredits;
   summary.dueDate = alignedDate(layout, /^(?:payment )?due date$/i) ?? summary.dueDate;
@@ -490,7 +542,7 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
   // Some statements drop the leading zero, printing four paise in credit as ".04 CR".
   const openingMoney = /(-)?\s*((?:\d{1,3}(?:,\d{2,3})*|\d+)?\.\d{2})(?:\s*(Cr)\b)?/i;
   const openingCell = layout?.length
-    ? alignedCell(layout, /^(?:opening|previous) balance$/i, (t) => openingMoney.test(t))
+    ? alignedCell(layout, /^(?:(?:opening|previous) balance|last bill amount)$/i, (t) => openingMoney.test(t))
     : undefined;
   const opening = openingCell?.match(openingMoney);
   if (opening) summary.previousBalance = opening[1] || opening[3] ? -parseAmount(opening[2]) : parseAmount(opening[2]);
@@ -722,9 +774,12 @@ function gridSummary(layout: LayoutRow[] | undefined): Partial<StatementSummary>
  * its own. Figures are paired with labels by height on the page, the operator
  * gives each its sign, and the result is only trusted if it comes to the total.
  */
+/** What the previous cycle's balance is called; RBL prints "Last Bill Amount". */
+const OPENING_LABEL = /^(?:(?:opening|previous) balance|last bill amount)\b/i;
+
 function verticalSummary(layout: LayoutRow[] | undefined, total: number | undefined): Partial<StatementSummary> | null {
   if (!layout?.length || total === undefined) return null;
-  const money = /^((?:\d{1,3}(?:,\d{2,3})*|\d+)\.\d{2})(?:\s*(Cr|Dr)\b)?$/i;
+  const money = /^(-)?\s*((?:\d{1,3}(?:,\d{2,3})*|\d+)\.\d{2})(?:\s*(Cr|Dr)\b)?$/i;
   for (const page of new Set(layout.map((r) => r.page))) {
     const rows = layout.filter((r) => r.page === page);
     const terms: { sign: string; y: number; x: number }[] = [];
@@ -732,14 +787,18 @@ function verticalSummary(layout: LayoutRow[] | undefined, total: number | undefi
       const at = row.cells.findIndex((c) => /^[+\-\u2212]$/.test(c.text));
       if (at > 0 && /[A-Za-z]{3,}/.test(row.cells[at - 1].text)) {
         terms.push({ sign: row.cells[at].text === "+" ? "+" : "-", y: row.y, x: row.cells[at].x1 });
+        continue;
       }
+      // RBL sets the sign in front of the label, in the same cell: "+ New Debits".
+      const lead = row.cells.find((c) => /^[+\-\u2212]\s+[A-Za-z]{3,}/.test(c.text));
+      if (lead) terms.push({ sign: lead.text.startsWith("+") ? "+" : "-", y: row.y, x: lead.x1 });
     }
     if (terms.length < 3) continue;
     const first = rows.findIndex((r) => r.y === terms[0].y);
     const opening = rows
       .slice(Math.max(0, first - 3), first)
       .reverse()
-      .find((r) => r.cells.some((c) => /^(?:opening|previous) balance\b/i.test(c.text)));
+      .find((r) => r.cells.some((c) => OPENING_LABEL.test(c.text)));
     const right = Math.min(...terms.map((t) => t.x));
     const figures = rows.flatMap((r) =>
       r.cells.filter((c) => c.x0 > right && money.test(c.text)).map((c) => ({ y: r.y, text: c.text }))
@@ -753,7 +812,7 @@ function verticalSummary(layout: LayoutRow[] | undefined, total: number | undefi
       if (best === -1 || used.has(best)) return undefined;
       used.add(best);
       const m = figures[best].text.match(money)!;
-      return m[2]?.toLowerCase() === "cr" ? -parseAmount(m[1]) : parseAmount(m[1]);
+      return m[1] || m[3]?.toLowerCase() === "cr" ? -parseAmount(m[2]) : parseAmount(m[2]);
     };
     const previous = opening ? figureAt(opening.y) : 0;
     if (previous === undefined) continue;

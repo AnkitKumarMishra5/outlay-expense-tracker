@@ -3,14 +3,8 @@
 import { useState } from "react";
 import { useToast } from "./Toasts";
 import { celebrate } from "@/lib/celebrate";
-import { localDay } from "@/lib/format";
+import { daysUntil, localDay } from "@/lib/format";
 import { play } from "@/lib/sound";
-
-function daysUntil(day: string): number {
-  const target = new Date(`${day}T00:00:00`).getTime();
-  const now = new Date().getTime();
-  return Math.round((target - now) / 86_400_000);
-}
 
 export default function PaidToggle({
   statementId,
@@ -66,7 +60,7 @@ export default function PaidToggle({
       : overdue
         ? { text: `Overdue by ${Math.abs(days!)} day${Math.abs(days!) === 1 ? "" : "s"}`, tone: "text-bad border-bad/40 bg-bad/10" }
         : days !== null
-          ? { text: days === 0 ? "Due today" : `Due in ${days} day${days === 1 ? "" : "s"}`, tone: "text-warn border-warn/40 bg-warn/10" }
+          ? { text: days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `Due in ${days} days`, tone: "text-warn border-warn/40 bg-warn/10" }
           : { text: "Not settled", tone: "text-ink2 border-line" };
 
   return (

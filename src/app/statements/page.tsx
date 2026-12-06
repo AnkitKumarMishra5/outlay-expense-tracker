@@ -80,7 +80,15 @@ export default function Statements() {
 
   const shown = rows
     .filter((s) => !month || monthOf(s) === month)
-    .sort((x, y) => dateOf(y).localeCompare(dateOf(x)) || x.card_label.localeCompare(y.card_label));
+    // Newest month first; inside a month the soonest due date leads, the larger
+    // bill first on the same date, and statements with no due date go last.
+    .sort(
+      (x, y) =>
+        monthOf(y).localeCompare(monthOf(x)) ||
+        (x.due_date ?? "9999").localeCompare(y.due_date ?? "9999") ||
+        Number(y.total_due ?? y.total_debits) - Number(x.total_due ?? x.total_debits) ||
+        x.card_label.localeCompare(y.card_label)
+    );
   const groups: { month: string; items: Row[]; due: number }[] = [];
   for (const s of shown) {
     const last = groups[groups.length - 1];

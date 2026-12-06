@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import BankBadge from "./BankBadge";
-import { inr } from "@/lib/format";
+import { daysUntil, inr } from "@/lib/format";
 import type { Subscription } from "@/lib/subscriptions";
 
 function shortDay(day: string) {
@@ -11,7 +11,7 @@ function shortDay(day: string) {
 }
 
 function dueIn(day: string, now: number) {
-  const days = Math.round((Date.parse(`${day}T00:00:00`) - now) / 86_400_000);
+  const days = daysUntil(day, new Date(now));
   if (days < -1) return { text: `${-days}d late`, tone: "text-bad" };
   if (days <= 0) return { text: "due today", tone: "text-warn" };
   if (days <= 7) return { text: `in ${days}d`, tone: "text-warn" };
