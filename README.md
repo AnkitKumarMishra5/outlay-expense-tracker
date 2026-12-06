@@ -249,7 +249,7 @@ The app returns 503 on every route until all three are present, so a half-config
 
 `APP_ENCRYPTION_KEY` is not rotatable. Every name, date of birth, card digit and statement password is sealed under a key derived from it, so changing it after data exists makes that data permanently unreadable. Use a different key from your local one, and keep a copy somewhere safe.
 
-`OPENAI_API_KEY` is optional and the only variable that ever costs money.
+`GEMINI_API_KEY` is optional. A free key from [Google AI Studio](https://aistudio.google.com/apikey) is enough; the free tier is rate-limited, and Google may use free-tier requests to improve its products.
 
 ## Tech stack
 
@@ -263,10 +263,10 @@ The app returns 503 on every route until all three are present, so a half-config
 | Charts | Recharts |
 | Motion | Motion (motion.dev) for spring physics and layout animation, plus CSS keyframes. A card under a reading beam while the model works; the card lands and the balance runs down to nothing when a bill clears |
 | Sound | Sixteen cues synthesised with the Web Audio API, no audio files: a bell chord on settle, a riffle when the deck reorders, friction when a card slides, a scan sweep around AI review. Levels were set by rendering each cue offline and measuring, so they land between -5 and -12 dBFS through a limiter. One toggle in the nav |
-| AI | OpenAI `gpt-4o-mini` for category review only, optional, capped at two runs per card per month |
+| AI | Google Gemini `gemini-2.5-flash` (free tier) for category review only, optional, capped at two runs per card per month |
 | Hosting | Vercel and Neon, both free tier |
 
-No analytics, no telemetry, no third-party fonts or scripts. With `OPENAI_API_KEY` unset the app makes zero outbound requests.
+No analytics, no telemetry, no third-party fonts or scripts. With `GEMINI_API_KEY` unset the app makes zero outbound requests.
 
 Card faces carry no issuer logo and no payment-network mark. Those are trademarks and cannot ship under MIT. Each issuer is identified by a monogram and its own colours, and the physical realism comes from the published standards instead: ISO/IEC 7810 ID-1 geometry, ISO/IEC 7816-2 chip module proportions, and ISO/IEC 7811 magnetic stripe placement and embossing.
 

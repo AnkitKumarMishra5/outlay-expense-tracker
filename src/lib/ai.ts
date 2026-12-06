@@ -17,7 +17,7 @@ GST charged on a card fee stays "Fees & Charges".`;
 /**
   * Rows per model call. Set by the model's output ceiling, not by taste: one
   * answer is about a dozen tokens per row, so 400 rows lands near 5k output
-  * tokens with plenty of headroom under gpt-4o-mini's 16k cap. Larger batches
+  * tokens with plenty of headroom under Gemini Flash's 65k cap. Larger batches
   * are split across calls and still cost one review.
   */
 const CHUNK = 400;
@@ -36,17 +36,20 @@ async function callModel(
 ): Promise<unknown[] | "unreachable" | "unusable"> {
   let res: Response;
   try {
-    res = await fetch(`${("https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`, {
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: JSON.stringify(payload) },
-        ],
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(payload) }] }],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: "application/json",
+          // Sorting rows into categories needs no reasoning, and thinking
+          // tokens eat into the free tier's quota. Only Flash 2.5 accepts 0.
+          ...(model.startsWith("gemini-2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
       }),
       signal: AbortSignal.timeout(45_000),
     });
@@ -56,7 +59,8 @@ async function callModel(
   if (!res.ok) return "unreachable";
   try {
     const data = await res.json();
-    const parsed = JSON.parse(data.choices?.[0]?.message?.content ?? "{}");
+    const text = (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+    const parsed = JSON.parse(text || "{}");
     return Array.isArray(parsed.categories) ? parsed.categories : "unusable";
   } catch {
     return "unusable";
@@ -73,7 +77,7 @@ export async function aiCategorize(
   rows: { id: string; description: string; category?: string }[],
   rules: CategoryRule[] = []
 ): Promise<AiOutcome> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || rows.length === 0) return { status: "unreachable" };
   const out = new Map<string, string>();
   const spendRules = rules.filter((r) => (SPEND_CATEGORIES as readonly string[]).includes(r.category));

@@ -17,7 +17,7 @@ export interface AiState {
 }
 
 export function aiConfigured(): boolean {
-  return Boolean(process.env.OPENAI_API_KEY?.trim());
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
 export function currentMonth(): string {

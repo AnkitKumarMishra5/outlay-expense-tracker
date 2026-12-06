@@ -168,7 +168,9 @@ export function runChecks(parsed: ParsedStatement, priors: PriorStatementInfo[],
       detail: summary.totalDue < 0 ? `Nothing to pay. The card is ${inr(-summary.totalDue)} in credit.` : "Nothing to pay this cycle.",
     });
   } else if (summary.dueDate) {
-    const days = Math.ceil((new Date(summary.dueDate).getTime() - Date.now()) / 86_400_000);
+    // Calendar days in India, where the cards are, whatever the server's clock zone.
+    const todayIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const days = Math.round((Date.parse(summary.dueDate) - Date.parse(todayIst)) / 86_400_000);
     const paise = summary.totalDue !== undefined ? Math.round(summary.totalDue * 100) % 100 : 0;
     const paiseNote =
       paise > 0
@@ -186,7 +188,7 @@ export function runChecks(parsed: ParsedStatement, priors: PriorStatementInfo[],
             id: "due", label: "Payment due", status: days < 0 ? "warn" : "pass",
             detail: days < 0
               ? `Due date ${summary.dueDate} has passed. Total due was ${summary.totalDue !== undefined ? inr(summary.totalDue) : "unknown"}.${paiseNote}`
-              : `${amount} due by ${summary.dueDate} (${days} day${days === 1 ? "" : "s"} away). Pay the total due, not the minimum.${paiseNote}`,
+              : `${amount} due by ${summary.dueDate} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `${days} days away`}). Pay the total due, not the minimum.${paiseNote}`,
           }
     );
   }

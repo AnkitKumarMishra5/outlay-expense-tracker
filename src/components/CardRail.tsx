@@ -10,7 +10,7 @@ import { CardRow } from "@/lib/types";
 import { bankById } from "@/lib/banks";
 import Link from "next/link";
 import { play } from "@/lib/sound";
-import { inr } from "@/lib/format";
+import { daysUntil, inr } from "@/lib/format";
 
 export interface CardStat {
   debits: number;
@@ -47,10 +47,6 @@ export interface RangeStats {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function daysUntil(day: string) {
-  const d = new Date(`${day}T00:00:00`);
-  return Math.round((d.getTime() - Date.now()) / 86_400_000);
-}
 
 function dueLabel(day: string) {
   const days = daysUntil(day);

@@ -18,7 +18,7 @@ const SECTIONS = [
   },
   {
     h: "Network activity",
-    p: "With no OpenAI key configured the application makes no outbound requests: no analytics, no telemetry, no third-party fonts or scripts. Reading a statement never uses AI. The only optional model call is the category review you trigger yourself, which sends merchant descriptions and nothing else, redacted first, with card numbers reduced to their last four digits and emails, phone numbers, PAN and Aadhaar-shaped values masked.",
+    p: "With no Gemini key configured the application makes no outbound requests: no analytics, no telemetry, no third-party fonts or scripts. Reading a statement never uses AI. The only optional model call is the category review you trigger yourself, which sends merchant descriptions and nothing else, redacted first, with card numbers reduced to their last four digits and emails, phone numbers, PAN and Aadhaar-shaped values masked.",
   },
   {
     h: "Access",
