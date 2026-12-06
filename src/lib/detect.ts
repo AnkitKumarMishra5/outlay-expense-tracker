@@ -4,7 +4,7 @@ export interface Detection {
   bankId: string | null;
   bankName: string | null;
   last4: string | null;
-  /** Fewer than four digits left unmasked, e.g. SBI's "XX30", for matching when last4 is missing. */
+  /** Fewer than four digits left unmasked, for matching when last4 is missing. */
   lastDigits: string | null;
   productName: string | null;
   looksLikeStatement: boolean;
@@ -41,9 +41,7 @@ const STATEMENT_MARKERS = [
 
 /**
  * Product names actually printed on Indian credit cards. Matching against a
- * list beats inferring from prose: the old approach scanned six thousand
- * characters for "<something> Credit Card Statement" and happily returned
- * "Days of monthly" out of a terms-and-conditions paragraph.
+ * list beats inferring from prose.
  */
 const PRODUCTS = [
   "Amazon Pay", "Swiggy", "Tata Neu Infinity", "Tata Neu", "Flipkart Axis", "Myntra Kotak",
@@ -66,9 +64,8 @@ function detectProduct(head: string, bankId: string | null): string | null {
   const top = head.slice(0, 1600);
   const flat = top.replace(/\s+/g, " ");
 
-  // Several real product names are also ordinary words: ICICI's marketing line
-  // "Ace your Digital Banking" was being read as an Axis Ace card. These only
-  // count when "card" is close by.
+  // Several real product names are also ordinary words. These only count when
+  // "card" is close by.
   const NEEDS_CONTEXT = new Set([
     "Ace", "Neo", "Select", "Reserve", "Freedom", "PRIME", "Elite", "LIT",
     "Legend", "Indulge", "Pinnacle", "Wealth", "Ultimate", "Prosperity",
@@ -85,9 +82,8 @@ function detectProduct(head: string, bankId: string | null): string | null {
   }
 
   // Nothing in the masthead. Many issuers name the card once in the body, in a
-  // phrase that cannot be anything else: "Amazon Pay ICICI Bank Credit Card".
-  // Matching that is safe where a bare product word would not be, because the
-  // first "Amazon Pay" in this statement is a merchant on a transaction row.
+  // phrase that cannot be anything else. Matching that is safe where a bare
+  // product word would not be.
   const whole = head.replace(/\s+/g, " ");
   for (const product of [...PRODUCTS].sort((a, b) => b.length - a.length)) {
     const escaped = product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -123,8 +119,8 @@ export function detectCard(text: string): Detection {
   let last4: string | null = null;
   const masked = head.match(/(?:[X*x•]{2,}[\s-]*){2,}(\d{4})\b/);
   if (masked) last4 = masked[1];
-  // "XXXX XXXX XXXX XX30": only two digits printed. Kept apart from last4 so
-  // it can narrow a match without ever being taken for the full four.
+  // Only two digits printed. Kept apart from last4 so it can narrow a match
+  // without ever being taken for the full four.
   const partial = last4 ? null : head.match(/(?:[X*x•]{4}[\s-]+){3}[X*x•]{1,3}(\d{1,3})\b/);
   const lastDigits = partial ? partial[1] : null;
   if (!last4) {

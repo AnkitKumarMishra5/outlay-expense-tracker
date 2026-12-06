@@ -28,8 +28,7 @@ export interface ExtractResult {
 type PdfJs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 let pdfjsPromise: Promise<PdfJs> | null = null;
 // In Node, pdf.js loads its worker with an import() of a path the build cannot
-// see, so the deployed function shipped without it and every PDF failed to open.
-// Importing the worker here gets it traced, and it registers itself on
+// see. Importing the worker here gets it traced, and it registers itself on
 // globalThis.pdfjsWorker, which pdf.js checks before reaching for the file.
 const pdfjs = () =>
   (pdfjsPromise ??= (async () => {
@@ -62,12 +61,9 @@ type OpenedDoc = NonNullable<Awaited<ReturnType<typeof tryOpen>>>["doc"];
 /**
  * Turn a page into lines.
  *
- * Joining every item on a row with a fixed separator looked fine until a
- * statement turned up that emits one text item per glyph: "Credit Card No"
- * arrived as "Credit     Card     No" and stopped matching anything. The gap
- * between one item ending and the next beginning is what actually separates
- * words, so that is what decides the spacing here. Some issuers also pad with
- * NUL rather than space, which is not whitespace to trim().
+ * The gap between one item ending and the next beginning is what actually
+ * separates words, so that is what decides the spacing here. Some issuers also
+ * pad with NUL rather than space, which is not whitespace to trim().
  *
  * Some fonts also give no Unicode for their digits; those are read back off
  * the font's own drawings before the row is assembled.

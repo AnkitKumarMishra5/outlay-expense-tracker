@@ -6,24 +6,16 @@ const DATE_RE = /^(\d{2})[\/\-.](\d{2})[\/\-.](\d{2,4})\b/;
 
 /**
  * The same date, but allowed a little run-up. Statements print columns, and a
- * neighbouring column can bleed onto the front of a row: one real ICICI line
- * arrived as "100%  24/07/2026  ...", and anchoring at the start silently
- * dropped the transaction. Only a short, digit-or-symbol prefix is tolerated,
- * so a date sitting inside a description still cannot start a row.
+ * neighbouring column can bleed onto the front of a row. Only a short,
+ * digit-or-symbol prefix is tolerated, so a date sitting inside a description
+ * still cannot start a row.
  */
 const LEADING_NOISE_RE = /^(.{0,10}?)(\d{2})[\/\-.](\d{2})[\/\-.](\d{2,4})\b/;
 
-/**
- * "19Jul 2026", "22 Jul 2026", "24 Aug 26", "24-Aug-26". HDFC runs the day into
- * the month name, SBI prints a two-digit year. A figure like "50.00" is never a year,
- * but the comma in HDFC Pixel's "17Aug 2026,18:10" leads into a time, not a figure.
- */
 const NAMED_DATE_RE = /^(\d{1,2})[\s-]?([A-Za-z]{3,9})\.?,?[\s\-'\u2019]+(\d{4}|\d{2})\b(?!\.\d|,\d(?!\d?:\d))/;
 
-/** "Aug 24, 2026", month first. */
 const MONTH_FIRST_ROW_RE = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4}|\d{2})\b(?![.,]\d)/;
 
-/** "14 Oct" with no year at all, which some issuers print on every row. */
 const DAY_MONTH_ROW_RE = /^(\d{1,2})[\s-]([A-Za-z]{3,9})\b(?![\s\-'\u2019]*\d)/;
 
 /**
@@ -69,23 +61,13 @@ function rowStart(line: string, close?: string): { rest: string; date: string | 
   if (/[A-Za-z]{3,}/.test(prefix)) return null;
   return { rest: line.slice(loose[0].length).trim(), date: toISO(loose[2], loose[3], loose[4]) };
 }
-/**
- * An amount and its marker: "Cr"/"Dr", Axis's "Credit"/"Debit" written out, or
- * SBI's bare "C"/"D". A marker is a whole word, never the start of one.
- */
+/** An amount and its marker. A marker is a whole word, never the start of one. */
 const MONEY_RE = /((?:\d{1,3}(?:,\d{2,3})*|\d+)\.\d{2})\s*(credit|debit|cr|dr|c|d)?(?![A-Za-z])\.?/gi;
 
-/**
- * A column printed after the amount: Axis's Flipkart card follows every row with
- * "CASHBACK EARNED", so "4,420.00 Dr  331.00 Cr" ends on the cashback, not the charge.
- */
+/** A column printed after the amount. */
 const TRAILING_COLUMN_RE = /\bAMOUNT\b.*\b(?:CASHBACK|REWARDS?|POINTS)\b/i;
 
-/**
- * A date column printed after the amount. IndusInd sets its "Statement Date"
- * cell on the same line as the first purchase, so the row arrives as
- * "BOOKMYSHOW  CINEMA  5  508.06 DR  15/09/2026" and the amount is no longer last.
- */
+/** A date column printed after the amount. */
 const TRAILING_DATE_RE = /(?:\s{2,}\d{2}[\/\-.]\d{2}[\/\-.]\d{2,4})+\s*$/;
 
 function lastAmount(rest: string, trailingColumn = false) {
@@ -115,7 +97,7 @@ function cleanDescription(raw: string): string {
     .replace(/\s*\+\s*\d[\d,]*\s*$/, "")
     .replace(/[+\-]?\s*[\u20b9$]\s*$/, "")
     .replace(/\s*[+\-]\s*\d[\d,]*\s*$/, "")
-    // A points column sits two spaces clear, "45" or "8.18"; "BPCL Ufill 2" is one cell.
+    // A points column sits two spaces clear.
     .replace(/\s{2,}[+\-]?\d{1,4}(?:\.\d{1,2})?\s*$/, "")
     .replace(/(?:\s+[A-Za-z]\b)+\s*$/, "")
     .replace(/\s{2,}/g, " ")
@@ -136,23 +118,19 @@ export function parseAmount(s: string): number {
 const CREDIT_RE =
   /\b(?:payment received|payment credit|cc payment|card payment|payment thank|autopay|neft|imps|upi credit|refund|reversal|reversed|chargeback|cashback|cash back|credit adjustment)\b/i;
 
+const CLAWBACK_RE = /\b(?:cb|cashback|cash back|reward|refund|credit)\s+(?:reversal|reversed|recovery|clawback)\b/i;
+
 const SKIP_RE =
   /statement of account|page \d|opening balance|closing balance|total amount due|minimum amount due|payment due date|credit limit|available credit|reward point|gstin|important information/i;
 
-/** Where a worked example starts: RBL prints a "Sample Transaction" table, with its own 2019 rows and dues, on page 2. */
 const ILLUSTRATION_RE = /^(?:sample transactions?|illustrative example|illustration)\b/i;
 
-/**
- * Drops every worked example, from its heading to the end of its page, from
- * both the text and the layout. Its dates, totals and dues are made up, and
- * read as the statement's own they replaced the real due and added 2019 rows.
- */
 function withoutIllustrations(text: string, layout?: LayoutRow[]): { text: string; layout?: LayoutRow[] } {
   const lines = text.split("\n");
   const kept: string[] = [];
   let skipping = false;
   for (const line of lines) {
-    if (!line.trim()) skipping = false; // pages end with a blank line
+    if (!line.trim()) skipping = false;
     else if (ILLUSTRATION_RE.test(line.trim())) skipping = true;
     if (!skipping) kept.push(line);
   }
@@ -167,12 +145,6 @@ function withoutIllustrations(text: string, layout?: LayoutRow[]): { text: strin
   };
 }
 
-/**
- * A transaction row typeset beside another column, so the line opens with that
- * column's text: RBL prints "Card Number  XXXX50  16 Oct 2026  SWIGGY  000  204.00".
- * Taken only when the run-up holds no figure of its own and the rest is a
- * full dated row ending in an amount.
- */
 const SIDE_ROW_RE = /^(.*?\S)\s{2,}(\d{1,2}\s[A-Za-z]{3}\s\d{4}\s{2,}.*\d\.\d{2})$/;
 function sideRow(line: string): string | null {
   const m = line.match(SIDE_ROW_RE);
@@ -189,6 +161,8 @@ export function heuristicParse(input: string, inputLayout?: LayoutRow[], rules: 
   const summary = extractSummary(text, layout);
   const close = summary.statementDate ?? summary.periodEnd;
   let trailingColumn = false;
+  const byWord = new Set<ParsedTxn>();
+  let signed = false;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     let line = raw.trim();
@@ -215,8 +189,6 @@ export function heuristicParse(input: string, inputLayout?: LayoutRow[], rules: 
     let description = cleanDescription(rest.slice(0, am.index));
     if (description.length < 3) {
       const above = (lines[i - 1] ?? "").trim();
-      // A bare date and figure under "Payment Due Date  Min.Amount Due" is the
-      // payment slip, not a spend.
       if (SKIP_RE.test(above)) continue;
       if (above && !DATE_RE.test(above) && !/\d[\d,]*\.\d{2}/.test(above) && !SKIP_RE.test(above)) {
         description = cleanDescription(above.replace(/\s*\(ref#?\s*$/i, ""));
@@ -228,12 +200,14 @@ export function heuristicParse(input: string, inputLayout?: LayoutRow[], rules: 
     const marker = am[2]?.toLowerCase();
     const credit = marker?.startsWith("c") ?? false;
     const debit = marker?.startsWith("d") ?? false;
-    // HDFC signs a credit "+₹8,065.89". A points column ("+45  ₹900.29") is not that.
-    // Some fonts map the rupee glyph to a "C", so the sign arrives as "+ C 214.70".
     const plus = /\+\s*(?:₹|C)?\s*$/.test(rest.slice(0, am.index));
-    if (plus) description = description.replace(/\s*\+$/, "") || "Unlabelled transaction";
-    const type = credit || (!debit && (plus || CREDIT_RE.test(description))) ? "credit" : "debit";
-    transactions.push({
+    if (plus) {
+      description = description.replace(/\s*\+$/, "") || "Unlabelled transaction";
+      signed = true;
+    }
+    const worded = !credit && !debit && !plus && CREDIT_RE.test(description) && !CLAWBACK_RE.test(description);
+    const type = credit || plus || worded ? "credit" : "debit";
+    const txn: ParsedTxn = {
       date,
       description,
       amount,
@@ -241,7 +215,15 @@ export function heuristicParse(input: string, inputLayout?: LayoutRow[], rules: 
       category: categorize(description, rules, type),
       isFee: FEE_RE.test(description),
       isInternational: INTL_RE.test(description),
-    });
+    };
+    if (worded) byWord.add(txn);
+    transactions.push(txn);
+  }
+  if (signed) {
+    for (const t of byWord) {
+      t.type = "debit";
+      t.category = categorize(t.description, rules, "debit");
+    }
   }
   // Whatever layout slipped it through, an unnamed charge dated the due date
   // for exactly the minimum or total due is that due, not a purchase.
@@ -269,20 +251,17 @@ const MONTHS: Record<string, string> = {
   jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
 };
 
-/** "12 Sep 2026", SBI's "13 Aug 26" and Axis's "03 Oct '26". Never the start of a figure like "26.00". */
 const TEXT_DATE = String.raw`(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+['\u2019]?(\d{4}|\d{2})(?![\d.,])`;
-/** What issuers call the day a statement was made: Axis prints "Statement Generation Date". */
+/** What issuers call the day a statement was made. */
 const STATEMENT_DATE_LABEL = String.raw`statement (?:generation |issue )?date|date of statement|bill(?:ing)? date|statement generated on`;
-/** A heading that names exactly the credits column, never "Credit Limit" or "Payment Due Date". */
+/** A heading that names exactly the credits column. */
 const CREDITS_HEADING = /^(?:payments?|credits?)(?:\s*(?:&|and|\/)\s*(?:other\s+)?(?:credits?|payments?))?$/i;
 const DEBITS_HEADING = /^(?:purchases?|debits?|spends?)(?:\s*(?:&|and|\/)\s*(?:other\s+)?(?:debits?|charges?))?$/i;
-/** "August 30, 2026", which is how ICICI and a few others print it. */
 const MONTH_FIRST = String.raw`([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})`;
 
 /**
  * Statements lay out summaries as a grid, so a label and its value are often
- * on different lines: "PAYMENT DUE DATE" sits in a header row and the date
- * three rows below it. Anything that only looks along one line misses those.
+ * on different lines. Anything that only looks along one line misses those.
  */
 function nearLabel(text: string, labels: RegExp, lookahead = 6, skip?: RegExp): string | null {
   const lines = text.split("\n");
@@ -466,7 +445,6 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
     totalDue: findAmount(text, /total (?:amount|payment) due|total dues/),
     minDue: findAmount(text, /minimum (?:amount|payment) due|min\.? amt\.? due|min(?:imum)? due/),
     statedDebits: findAmount(text, /total (?:debits?|purchases?(?: & other (?:debits|charges))?|spends)/),
-    // "Total Payment Due" starts the same way as "Total Payments", so a due is ruled out.
     statedCredits: findAmount(text, /total (?:credits?|payments?(?: (?:&|and) other credits)?)(?!\s*(?:amount\s+)?due)/),
   };
   const period = text.match(
@@ -491,9 +469,6 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
   // Grid layouts: look a few lines past the label as well as along it.
   const nearStatement = nearLabel(text, new RegExp(STATEMENT_DATE_LABEL, "i"));
   const nearDue = nearLabel(text, /payment due date/i);
-  // "…=Total Payment Due" in a balance sentence names the due but is followed
-  // by every term's figure, the previous balance first. That sentence has its
-  // own reader, so this one looks for the label anywhere else.
   const nearTotal = nearLabel(text, /total amount due|total payment due|total dues/i, 6, /=/);
   const nearMin = nearLabel(text, /minimum amount due|minimum payment due|min\.? amt\.? due|min(?:imum)? due/i);
 
@@ -538,8 +513,6 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
   summary.statedCredits = alignedAmount(layout, CREDITS_HEADING) ?? summary.statedCredits;
   summary.dueDate = alignedDate(layout, /^(?:payment )?due date$/i) ?? summary.dueDate;
   summary.statementDate = alignedDate(layout, new RegExp(`^(?:${STATEMENT_DATE_LABEL})$`, "i")) ?? summary.statementDate;
-  // "Opening Balance ₹ -804.00" or "0.18 CR": a minus or a Cr means the card was in credit.
-  // Some statements drop the leading zero, printing four paise in credit as ".04 CR".
   const openingMoney = /(-)?\s*((?:\d{1,3}(?:,\d{2,3})*|\d+)?\.\d{2})(?:\s*(Cr)\b)?/i;
   const openingCell = layout?.length
     ? alignedCell(layout, /^(?:(?:opening|previous) balance|last bill amount)$/i, (t) => openingMoney.test(t))
@@ -582,8 +555,6 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
   if (sum.previousBalance !== undefined) summary.previousBalance = sum.previousBalance;
   summary.totalDue ??= sum.totalDue;
 
-  // Some statements draw their due labels as images, leaving the account
-  // summary's "Total Outstanding" the only named total. Last resort only.
   summary.totalDue ??= findAmount(text, /total outstanding/);
   unlabelledDates(text, summary);
 
@@ -607,8 +578,8 @@ export function extractSummary(text: string, layout?: LayoutRow[]): StatementSum
 
 /**
  * Dates printed without labels: a period in the masthead, and a row of two
- * dates, statement then due ("21-10-2026  08-11-2026"), with the total and
- * minimum due just above. Used only when nothing labelled was found.
+ * dates, statement then due, with the total and minimum due just above. Used
+ * only when nothing labelled was found.
  */
 function unlabelledDates(text: string, summary: StatementSummary) {
   const lines = text.split("\n");
@@ -654,10 +625,8 @@ const PERIOD_NUMERIC = /(\d{2})[\/\-.](\d{2})[\/\-.](\d{2,4})\s*(?:to|-|\u2013)\
 
 /**
  * The balance sentence some issuers print, with its figures on the row under
- * it, e.g. Axis: "Previous Balance - Payments - Credits + Purchase + Cash
- * Advance + Other Debit&Charges =Total Payment Due" over seven amounts. Each
- * figure takes the sign of the term above it: minus terms are credits, plus
- * terms are debits, the one after = is the total due.
+ * it. Each figure takes the sign of the term above it: minus terms are credits,
+ * plus terms are debits, the one after = is the total due.
  */
 function equationSummary(text: string): Partial<StatementSummary> {
   const lines = text.split("\n");
@@ -672,9 +641,8 @@ function equationSummary(text: string): Partial<StatementSummary> {
     }
     if (terms.length < 4 || !terms.some((t) => t.sign === "=") || !terms.every((t) => /[a-z]/i.test(t.label))) continue;
     for (const next of lines.slice(i + 1, i + 4)) {
-      // Balances carry a sign: "250.00 Cr" brought forward means the card was
-      // in credit, which is minus 250, not plus. The movement terms already
-      // take their sign from the sentence, so only their size matters.
+      // Balances carry a sign. The movement terms already take their sign from
+      // the sentence, so only their size matters.
       const values = signedAmountsOn(next);
       if (values.length !== terms.length) continue;
       const out: Partial<StatementSummary> = {};
@@ -696,7 +664,7 @@ function equationSummary(text: string): Partial<StatementSummary> {
 
 type GridRole = "previous" | "credit" | "debit" | "total";
 
-/** What an account summary column holds, read from its heading. Order matters: "Total Outstanding" is a total, not a debit. */
+/** What an account summary column holds, read from its heading. Order matters. */
 function gridRole(label: string): GridRole | null {
   const l = label.toLowerCase();
   if (/\blimit\b|reward|points?\b|milestone/.test(l)) return null;
@@ -709,10 +677,7 @@ function gridRole(label: string): GridRole | null {
 
 /**
  * An account summary laid out as a grid: headings wrapped over several lines
- * above a single row of figures, e.g. SBI's "Previous Balance", "Payments,
- * Reversals & other Credits", "Purchases & Other Debits", "Fee, Taxes &
- * Interest Charges", "Total Outstanding" over "0.18 CR 0.00 910.82 0.00 911.00".
- * Each heading piece is matched to the figure it sits above, every column has
+ * above a single row of figures. Each heading piece is matched to the figure it sits above, every column has
  * to be recognised, and the result is only trusted if
  * previous balance - credits + debits comes to the total.
  */
@@ -768,13 +733,11 @@ function gridSummary(layout: LayoutRow[] | undefined): Partial<StatementSummary>
 }
 
 /**
- * A balance worked down the page, one term to a line: "Opening Balance", then
- * "Spends  +", "Repayments & Refunds  -" and so on, each figure in a column to
- * the right and set a little above or below its label, so it lands on a row of
- * its own. Figures are paired with labels by height on the page, the operator
+ * A balance worked down the page, one term to a line, each figure in a column
+ * to the right and set a little above or below its label, so it lands on a row
+ * of its own. Figures are paired with labels by height on the page, the operator
  * gives each its sign, and the result is only trusted if it comes to the total.
  */
-/** What the previous cycle's balance is called; RBL prints "Last Bill Amount". */
 const OPENING_LABEL = /^(?:(?:opening|previous) balance|last bill amount)\b/i;
 
 function verticalSummary(layout: LayoutRow[] | undefined, total: number | undefined): Partial<StatementSummary> | null {
@@ -789,7 +752,6 @@ function verticalSummary(layout: LayoutRow[] | undefined, total: number | undefi
         terms.push({ sign: row.cells[at].text === "+" ? "+" : "-", y: row.y, x: row.cells[at].x1 });
         continue;
       }
-      // RBL sets the sign in front of the label, in the same cell: "+ New Debits".
       const lead = row.cells.find((c) => /^[+\-\u2212]\s+[A-Za-z]{3,}/.test(c.text));
       if (lead) terms.push({ sign: lead.text.startsWith("+") ? "+" : "-", y: row.y, x: lead.x1 });
     }

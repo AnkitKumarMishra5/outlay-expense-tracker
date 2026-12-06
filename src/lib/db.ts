@@ -121,7 +121,6 @@ const MIGRATIONS = [
   `ALTER TABLE transactions DROP COLUMN IF EXISTS txn_time`,
   // The month a statement belongs to, filled in for statements saved before it
   // existed. Same rule as statementMonthFor in bills.ts.
-  // OneCard is issued by BOBCARD, not a bank of its own.
   `UPDATE cards SET bank_id = 'bobcard', bank_name = 'BOBCARD' WHERE bank_id = 'onecard'`,
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS statement_month TEXT`,
   `UPDATE statements s SET statement_month = substr(COALESCE(
@@ -135,8 +134,6 @@ const MIGRATIONS = [
      s.created_at
    ), 1, 7)
    WHERE s.statement_month IS NULL`,
-  // Credits replaced "Payments & Refunds". A credit is always Credits, and a
-  // charge that was filed there belongs nowhere in particular until reviewed.
   `UPDATE transactions SET category = 'Other' WHERE type = 'debit' AND category IN ('Payments & Refunds', 'Credits')`,
   `UPDATE transactions SET category = 'Credits' WHERE type = 'credit' AND category <> 'Credits'`,
   `DELETE FROM category_rules WHERE category IN ('Payments & Refunds', 'Credits')`,

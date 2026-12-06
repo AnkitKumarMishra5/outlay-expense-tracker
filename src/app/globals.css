@@ -192,11 +192,10 @@ button[aria-busy="true"]:disabled {
 /**
  * A placeholder, not a component.
  *
- * The old one drew a border around every block, so a loading page looked like
- * a wireframe of empty boxes rather than content about to arrive. These are
- * soft shapes with a highlight travelling over them, easing in and pausing
- * between passes the way a real sweep does instead of scrolling at a constant
- * rate. They stagger, so the page fills rather than flickering all at once.
+ * These are soft shapes with a highlight travelling over them, easing in and
+ * pausing between passes the way a real sweep does instead of scrolling at a
+ * constant rate. They stagger, so the page fills rather than flickering all at
+ * once.
  */
 .shimmer {
   position: relative;
@@ -1968,11 +1967,9 @@ button[aria-busy="true"]:disabled {
 /*
  * The user's own cards, fanned face-up and tipped back.
  *
- * The faces are scaled with `zoom`, not `transform: scale`. Transform leaves
- * the layout box at full size, so the text below it landed on top of the
- * cards and the container could not be sized to what you actually see. Zoom
- * scales the box and the type together, so the fan occupies exactly the room
- * it looks like it occupies.
+ * The faces are scaled with `zoom`, not `transform: scale`. Zoom scales the
+ * box and the type together, so the fan occupies exactly the room it looks
+ * like it occupies.
  */
 .allclear-fan {
   position: relative;
@@ -2219,8 +2216,7 @@ button[aria-busy="true"]:disabled {
 }
 @media (min-width: 760px) {
   .stat-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  /* :nth-child(n) so this outranks the two-column rules above it, which were
-     leaving the third and fifth cells without their divider. */
+  /* :nth-child(n) so this outranks the two-column rules above it. */
   .stat-cell:nth-child(n) { border-top: none; border-left: 1px solid var(--color-line); }
   .stat-cell:first-child { border-left: none; }
   .stat-op { display: inline-flex; }

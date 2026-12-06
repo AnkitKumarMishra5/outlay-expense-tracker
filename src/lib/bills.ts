@@ -105,8 +105,7 @@ export function billCycle(bills: Bill[], now = today(), month?: string): BillCyc
   const owed = open.reduce((a, b) => a + Math.max(0, Number(b.amount ?? 0)), 0);
   const cleared = amount(settled);
   // Every bill in the cycle at face value, which is what the statements add up
-  // to. Deriving it from cleared plus what is left clips differently and left
-  // the figures strip a rupee or two apart from itself.
+  // to.
   const billed = amount(current);
 
   return {
