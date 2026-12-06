@@ -683,10 +683,13 @@ function gridRole(label: string): GridRole | null {
  */
 function gridSummary(layout: LayoutRow[] | undefined): Partial<StatementSummary> | null {
   if (!layout?.length) return null;
-  const money = /^((?:\d{1,3}(?:,\d{2,3})*|\d+)\.\d{2})(?:\s*(Cr|Dr)\b)?$/i;
+  // A figure may carry a currency mark, and some fonts map the rupee sign to "C".
+  const money = /^(?:\u20b9|Rs\.?|INR|C(?=\d))?\s*((?:\d{1,3}(?:,\d{2,3})*|\d+)\.\d{2})(?:\s*(Cr|Dr)\b)?$/i;
+  const operator = /^[+\-=_\u2212]$/;
   for (let i = 0; i < layout.length; i++) {
-    const figures = layout[i].cells.map((c) => ({ cell: c, m: c.text.trim().match(money) })).filter((f) => f.m);
-    if (figures.length < 4 || figures.length !== layout[i].cells.length) continue;
+    const cells = layout[i].cells.filter((c) => !operator.test(c.text.trim()));
+    const figures = cells.map((c) => ({ cell: c, m: c.text.trim().match(money) })).filter((f) => f.m);
+    if (figures.length < 4 || figures.length !== cells.length) continue;
     const centre = (c: { x0: number; x1: number }) => (c.x0 + c.x1) / 2;
     const labels = figures.map(() => [] as string[]);
     for (let j = i - 1; j >= 0 && j >= i - 7; j--) {

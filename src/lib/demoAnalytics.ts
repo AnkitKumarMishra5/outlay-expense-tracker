@@ -189,6 +189,7 @@ export function demoAnalytics(range: Range, cardIndex: number | null, month?: st
       // real statement: total due = spends less refunds and cashbacks.
       total_debits: d.debits,
       txn_count: null,
+      carried: 0,
       settled: d.settled,
       paid_at: d.settled ? settledOn(d.day) : null,
       card_label: d.cardLabel,

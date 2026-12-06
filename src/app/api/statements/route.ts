@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, now, uid } from "@/lib/db";
+import { CARRIED_SQL, db, now, uid } from "@/lib/db";
 import { ParsedTxn, Check, StatementSummary } from "@/lib/types";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { decryptOrNull } from "@/lib/crypto";
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const userId = await currentUserId(req);
   if (!userId) return unauthorized();
   const c = await db();
-  const rs = await c.execute(`SELECT s.*, cards.card_label, cards.bank_id, cards.bank_name, cards.last4_enc
+  const rs = await c.execute(`SELECT s.*, ${CARRIED_SQL} AS carried, cards.card_label, cards.bank_id, cards.bank_name, cards.last4_enc
      FROM statements s JOIN cards ON cards.id = s.card_id
      WHERE s.user_id = $1
      ORDER BY COALESCE(s.period_end, s.created_at) DESC`, [userId]);

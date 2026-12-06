@@ -79,6 +79,11 @@ export default function DashboardView({
   // that was otherwise paid in full.
   const rounding = Math.abs(carriedRaw) < 1;
   const carried = rounding ? 0 : carriedRaw;
+  // The cards it came from, largest first.
+  const carriedFrom = cycle.current
+    .filter((b) => b.carried != null && Math.abs(Number(b.carried)) >= 1)
+    .sort((a, b) => Math.abs(Number(b.carried)) - Math.abs(Number(a.carried)));
+  const carriedNames = carriedFrom.map((b) => `${b.card_label} ${money(Math.abs(Number(b.carried)))}`);
 
   const fees = Number(data.totals.fees);
   const feeList =
@@ -137,7 +142,9 @@ export default function DashboardView({
       fmt: money,
       tone: carried > 0 ? ("bad" as const) : carried < 0 ? ("good" as const) : ("quiet" as const),
       detail:
-        carried > 0
+        month && carried !== 0 && carriedNames.length
+          ? `from ${carriedFrom.slice(0, 2).map((b) => b.card_label).join(", ")}${carriedFrom.length > 2 ? ` +${carriedFrom.length - 2}` : ""}`
+          : carried > 0
           ? month ? "unpaid from last cycle" : "unpaid from before these statements"
           : carried < 0
             ? month ? "in credit from last cycle" : "in credit from before these statements"
@@ -147,7 +154,9 @@ export default function DashboardView({
         !month && carried !== 0
           ? "Across all statements, what the cards already owed or held in credit before the first of them, less what was paid against it."
           : carried > 0
-          ? "Part of last cycle's bill was not cleared, so it has rolled into this one and is being billed again."
+          ? `Part of last cycle's bill was not paid, so the bank billed it again in this one. Refunds that came in this cycle may have covered it, which is why it can feel like nothing was left.${
+              carriedNames.length ? `\n\n${carriedNames.join("\n")}` : ""
+            }`
           : carried < 0
             ? "Last cycle was overpaid or ended in credit, and that credit comes off this bill."
             : rounding && Math.abs(carriedRaw) >= 0.005
