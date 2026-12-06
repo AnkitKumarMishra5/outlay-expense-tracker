@@ -8,7 +8,7 @@ import Link from "next/link";
 import { CATEGORIES } from "@/lib/categories";
 import CategorySelect from "@/components/CategorySelect";
 import AiSweep from "@/components/AiSweep";
-import { inr } from "@/lib/format";
+import { inr, printedInr, wholeRupees } from "@/lib/format";
 import MonthPicker from "@/components/MonthPicker";
 import { CardRow } from "@/lib/types";
 import { getJson } from "@/lib/api";
@@ -43,11 +43,22 @@ interface StatementRow {
   total_due: number | null;
   /** Left from the bill before, after its payments. */
   carried: number | null;
+  total_debits: number | null;
+  total_credits: number | null;
   txn_count: number;
 }
 
 const field =
   "h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink2 outline-none transition-colors hover:border-muted focus:border-accent";
+
+/** Why the paise differ: the bank printed its bill in whole rupees. */
+function Rounded({ names, single }: { names: string[]; single: boolean }) {
+  return (
+    <span className="text-muted">
+      {single ? "the bank rounds this bill to the rupee" : `rounded to the rupee by ${names.join(", ")}`}{" "}
+    </span>
+  );
+}
 
 function periodLabel(s: StatementRow) {
   if (s.period_start && s.period_end) return `${s.period_start} to ${s.period_end}`;
@@ -156,6 +167,16 @@ export default function TransactionsPage() {
             .filter((s) => s.carried != null && Math.abs(Number(s.carried)) >= 1)
             .map((s) => ({ id: s.id, label: s.card_label, amount: Number(s.carried) }));
           const carried = carriedIn.reduce((a, c) => a + c.amount, 0);
+          // Banks that print the bill in whole rupees, so paise differ from the rows.
+          const rounders = inView
+            .filter(
+              (s) =>
+                wholeRupees(Number(s.total_due)) &&
+                (!wholeRupees(Number(s.total_debits ?? 0)) || !wholeRupees(Number(s.total_credits ?? 0)))
+            )
+            .map((s) => s.card_label);
+          const settled = Math.abs(net - printed) < slack ? net : net + carried;
+          const roundingGap = Math.abs(printed - settled) >= 0.005 && rounders.length > 0;
           return {
             printed,
             refunds,
@@ -166,6 +187,9 @@ export default function TransactionsPage() {
             withCarried: net + carried,
             off: Math.abs(net + carried - printed),
             slack,
+            rounders,
+            roundingGap,
+            printedText: inView.length === 1 ? printedInr(printed) : inr(printed, 2),
           };
         })()
       : null;
@@ -231,12 +255,17 @@ export default function TransactionsPage() {
       {reconcile && (
         <div className="-mt-2 space-y-0.5 text-sm text-ink2">
           <p>
-            Statement due <span className="tabular font-medium text-ink">{inr(reconcile.printed, 2)}</span>
+            Statement due <span className="tabular font-medium text-ink">{reconcile.printedText}</span>
             <span className="text-muted"> · </span>
             spends <span className="tabular">{inr(summary.debits, 2)}</span> − refunds &amp; cashbacks{" "}
             <span className="tabular">{inr(reconcile.refunds, 2)}</span> ={" "}
             <span className="tabular font-medium text-ink">{inr(reconcile.net, 2)}</span>{" "}
-            {reconcile.matchesAlone && <span className="text-good">✓ matches</span>}
+            {reconcile.matchesAlone && (
+              <>
+                {reconcile.roundingGap && <Rounded names={reconcile.rounders} single={inView.length === 1} />}
+                <span className="text-good">✓ matches</span>
+              </>
+            )}
           </p>
           <p className="text-muted">
             Payments <span className="tabular text-ink2">{inr(summary.payments, 2)}</span> went to earlier bills, so they are not counted above.
@@ -251,7 +280,10 @@ export default function TransactionsPage() {
                 : {inr(reconcile.net, 2)} {reconcile.carried >= 0 ? "+" : "−"} {inr(Math.abs(reconcile.carried), 2)} ={" "}
                 <span className="tabular font-medium text-ink">{inr(reconcile.withCarried, 2)}</span>{" "}
                 {reconcile.off < reconcile.slack ? (
-                  <span className="text-good">✓ matches</span>
+                  <>
+                    {reconcile.roundingGap && <Rounded names={reconcile.rounders} single={inView.length === 1} />}
+                    <span className="text-good">✓ matches</span>
+                  </>
                 ) : (
                   <span className="text-bad">✗ off by {inr(reconcile.off, 2)}</span>
                 )}

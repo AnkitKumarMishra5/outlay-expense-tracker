@@ -96,3 +96,7 @@ function trim(n: number): string {
   const r = Math.round(n * 10) / 10;
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
+
+/** A whole-rupee figure as a statement printing whole rupees shows it, otherwise to the paisa. */
+export const wholeRupees = (n: number) => Math.abs(n * 100 - Math.round(n) * 100) < 0.5;
+export const printedInr = (n: number) => inr(n, wholeRupees(n) ? 0 : 2);
