@@ -1,6 +1,8 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
+import SectionTitle from "@/components/SectionTitle";
+import { ArrowUpDown, CalendarDays, ChartColumn, ChartLine, ChartPie, ListOrdered, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import MonthPicker from "./MonthPicker";
 import { billCycle, billMonth, today as billToday } from "@/lib/bills";
@@ -16,7 +18,9 @@ import BillsPanel from "@/components/BillsPanel";
 import Subscriptions from "@/components/Subscriptions";
 import CycleBuildup from "@/components/charts/CycleBuildup";
 import CountUp from "@/components/CountUp";
-import { inr, shiftMonth } from "@/lib/format";
+import { inr, inrLike, shiftMonth, signedInr } from "@/lib/format";
+import { FIGURE_ICONS } from "./figureIcons";
+import type { LucideIcon } from "lucide-react";
 import { Analytics, CardRow, Timeline } from "@/lib/types";
 
 
@@ -75,14 +79,17 @@ export default function DashboardView({
   // in credit (negative). Derived so the strip always adds up, whichever of
   // refunds and carry-over a cycle has, or both.
   const carriedRaw = totalDue - billedSpend + refunds;
-  // Banks round each bill to whole rupees, which leaves paise here on a cycle
-  // that was otherwise paid in full.
-  const rounding = Math.abs(carriedRaw) < 1;
-  const carried = rounding ? 0 : carriedRaw;
   // The cards it came from, largest first.
   const carriedFrom = cycle.current
     .filter((b) => b.carried != null && Math.abs(Number(b.carried)) >= 1)
     .sort((a, b) => Math.abs(Number(b.carried)) - Math.abs(Number(a.carried)));
+  // For a month, what each statement itself carried in, so this matches the
+  // Transactions page. Across all statements there is no such figure per bill.
+  const stated = carriedFrom.reduce((a, b) => a + Number(b.carried), 0);
+  const carried = month ? stated : Math.abs(carriedRaw) < 1 ? 0 : carriedRaw;
+  // Banks round each bill to whole rupees; whatever is left is that rounding.
+  const roundingGap = carriedRaw - carried;
+  const rounding = Math.abs(roundingGap) >= 0.005 && Math.abs(roundingGap) < cycle.current.length + 1;
   const carriedNames = carriedFrom.map((b) => `${b.card_label} ${money(Math.abs(Number(b.carried)))}`);
 
   const fees = Number(data.totals.fees);
@@ -95,6 +102,7 @@ export default function DashboardView({
 
   const tiles: {
     label: string;
+    icon: LucideIcon;
     value: number;
     fmt: (n: number) => string;
     op?: string;
@@ -108,16 +116,23 @@ export default function DashboardView({
   }[] = [
     {
       label: "Total due",
+      icon: FIGURE_ICONS.due,
       value: totalDue,
       fmt: money,
       lead: true,
       tone: "accent" as const,
       op: "=",
       opLabel: "equals",
-      hint: "Every statement in this period added up, as each card billed it.",
+      detail: rounding ? `${signedInr(roundingGap)} rounding` : undefined,
+      hint: `Every statement in this period added up, as each card billed it.${
+        rounding
+          ? ` Some banks print the bill in whole rupees, so it is ${money(Math.abs(roundingGap))} ${roundingGap > 0 ? "more" : "less"} than the transactions add up to.`
+          : ""
+      }`,
     },
     {
       label: "Spends",
+      icon: FIGURE_ICONS.spends,
       value: billedSpend,
       fmt: money,
       tone: "spend" as const,
@@ -128,16 +143,19 @@ export default function DashboardView({
       hint: `Charges on the statements in this period, fees included. A statement dated the 12th bills a cycle that began in the previous month, so this is not the same as spend by calendar date.\n\nFees and charges:\n${feeList}`,
     },
     {
-      label: "Refunds & cashbacks",
+      label: "Refunds",
+      icon: FIGURE_ICONS.refunds,
+      detail: Number(data.totals.payments ?? 0) > 0 ? `excl. ${money(Number(data.totals.payments))} payments` : undefined,
       value: refunds,
       fmt: money,
       tone: refunds > 0 ? ("good" as const) : ("quiet" as const),
       op: carried < 0 ? "\u2212" : "+",
       opLabel: carried < 0 ? "minus" : "plus",
-      hint: "What the cards gave back rather than charged: refunds, reversals and cashback. Paying the card is not counted here.",
+      hint: "What the cards gave back rather than charged: refunds, reversals and cashback. Paying the card is not counted here: those payments cleared earlier bills.",
     },
     {
       label: "Carried over",
+      icon: FIGURE_ICONS.carried,
       value: Math.abs(carried),
       fmt: money,
       tone: carried > 0 ? ("bad" as const) : carried < 0 ? ("good" as const) : ("quiet" as const),
@@ -165,12 +183,19 @@ export default function DashboardView({
     },
     {
       label: "Transactions",
+      icon: FIGURE_ICONS.txns,
       value: Number(data.totals.txns),
       fmt: (n: number) => String(Math.round(n)),
       tone: "quiet" as const,
       detail:
         data.totals.spend_txns !== undefined
-          ? `${plural(Number(data.totals.spend_txns), "spend")} · ${plural(Number(data.totals.credit_txns ?? 0), "credit")}`
+          ? [
+              plural(Number(data.totals.spend_txns), "spend"),
+              plural(Number(data.totals.credit_txns ?? 0) - Number(data.totals.payment_txns ?? 0), "refund"),
+              Number(data.totals.payment_txns ?? 0) > 0 ? plural(Number(data.totals.payment_txns), "payment") : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
           : undefined,
     },
   ];
@@ -205,7 +230,10 @@ export default function DashboardView({
           <div className="card rise stat-strip" style={{ "--d": "60ms" } as React.CSSProperties}>
             {tiles.map((s) => (
               <div key={s.label} className={`stat-cell ${s.lead ? "is-lead" : ""}`} title={s.hint}>
-                <p className="stat-cell-label">{s.label}</p>
+                <p className="stat-cell-label">
+                  <s.icon size={13} strokeWidth={1.9} aria-hidden />
+                  <span>{s.label}</span>
+                </p>
                 <p
                   className={`stat-cell-value tabular ${
                     s.tone === "accent"
@@ -221,7 +249,7 @@ export default function DashboardView({
                             : ""
                   }`}
                 >
-                  <CountUp value={s.value} format={s.fmt} />
+                  <CountUp value={s.value} format={s.fmt === money ? inrLike(s.value) : s.fmt} />
                 </p>
                 {s.detail && (
                   <p
@@ -256,24 +284,36 @@ export default function DashboardView({
             <div className="grid min-w-0 gap-4">
               <div className="card rise min-w-0 p-5" style={{ "--d": "200ms" } as React.CSSProperties}>
                 <div className="mb-4 flex items-baseline justify-between gap-3">
-                  <h2 className="text-sm font-medium text-ink2">How the bill built up</h2>
+                  <SectionTitle icon={TrendingUp}>How the bill built up</SectionTitle>
                   <span className="text-[11px] text-muted">running total</span>
                 </div>
                 {timeline ? (
-                  <CycleBuildup data={timeline.byDay.map((d) => ({ day: d.day, debits: Number(d.debits) }))} />
+                  <CycleBuildup
+                    data={timeline.byDay.map((d) => ({ day: d.day, debits: Number(d.debits) }))}
+                    dayHref={
+                      demo
+                        ? undefined
+                        : (day) =>
+                            `/transactions?${new URLSearchParams({
+                              day,
+                              ...(month ? { month } : {}),
+                              ...(activeId ? { cardId: activeId } : {}),
+                            })}`
+                    }
+                  />
                 ) : (
                   <div className="shimmer h-[292px] w-full" />
                 )}
               </div>
             </div>
             <div className="card rise min-w-0 p-5" style={{ "--d": "220ms" } as React.CSSProperties}>
-              <h2 className="mb-4 text-sm font-medium text-ink2">Category split</h2>
+              <SectionTitle icon={ChartPie} className="mb-4">Category split</SectionTitle>
               <CategoryDonut key={viewKey} data={data.byCategory} />
             </div>
           </div>
           {month && (data.byCategoryPrev?.length || data.byCategory.length) ? (
             <div className="card rise min-w-0 p-5" style={{ "--d": "280ms" } as React.CSSProperties}>
-              <h2 className="mb-4 text-sm font-medium text-ink2">What changed</h2>
+              <SectionTitle icon={ArrowUpDown} className="mb-4">What changed</SectionTitle>
               {timeline ? (
                 <CategoryMovement
                   key={viewKey}
@@ -294,7 +334,7 @@ export default function DashboardView({
 
           <div className="card rise min-w-0 p-5" style={{ "--d": "340ms" } as React.CSSProperties}>
             <div className="mb-4 flex items-baseline justify-between gap-3">
-              <h2 className="text-sm font-medium text-ink2">Largest charges</h2>
+              <SectionTitle icon={ListOrdered}>Largest charges</SectionTitle>
               <span className="flex gap-3 text-xs">
                 <Link href={transactionsHref} className="text-accent hover:underline">
                   All transactions
@@ -308,7 +348,7 @@ export default function DashboardView({
           </div>
 
           <div className="card rise min-w-0 p-5" style={{ "--d": "400ms" } as React.CSSProperties}>
-            <h2 className="mb-4 text-sm font-medium text-ink2">Calendar</h2>
+            <SectionTitle icon={CalendarDays} className="mb-4">Calendar</SectionTitle>
             {!timeline ? (
               <div className="shimmer h-[280px] w-full" />
             ) : (
@@ -406,7 +446,7 @@ const SpendTrendPanel = memo(function SpendTrendPanel({
   return (
     <div className="card rise min-w-0 p-5" style={{ "--d": "160ms" } as React.CSSProperties}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-medium text-ink2">Spend trend</h2>
+        <SectionTitle icon={ChartLine}>Spend trend</SectionTitle>
         <RunControls by={by} onBy={setBy} span={span} onSpan={setSpan} />
       </div>
       {timeline ? (
@@ -435,7 +475,7 @@ const CategoryTrendPanel = memo(function CategoryTrendPanel({ timeline }: { time
   return (
     <div className="card rise min-w-0 p-5 lg:col-span-2" style={{ "--d": "240ms" } as React.CSSProperties}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-medium text-ink2">Category trends</h2>
+        <SectionTitle icon={ChartColumn}>Category trends</SectionTitle>
         <RunControls by={by} onBy={setBy} span={span} onSpan={setSpan} />
       </div>
       {timeline ? (

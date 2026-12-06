@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Info } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -30,11 +31,7 @@ export default function AboutDialog() {
         title="About"
         className="rounded-lg border border-line p-1.5 text-ink2 hover:border-muted hover:text-ink"
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <circle cx="12" cy="12" r="9.2" stroke="currentColor" strokeWidth="1.8" />
-          <path d="M12 10.8v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          <circle cx="12" cy="7.6" r="1.15" fill="currentColor" />
-        </svg>
+        <Info size={15} strokeWidth={1.8} aria-hidden />
       </button>
 
       {open && mounted && createPortal(

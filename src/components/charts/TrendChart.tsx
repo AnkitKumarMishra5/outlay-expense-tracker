@@ -29,9 +29,20 @@ export default function TrendChart({
           />
           <Tooltip
             cursor={{ fill: t.grid, fillOpacity: 0.45 }}
-            contentStyle={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 10, color: t.ink, fontSize: 13 }}
-            formatter={(v) => [inr(Number(v)), "Spend"]}
-            labelStyle={{ color: t.muted }}
+            content={({ active, payload }) => {
+              const row = payload?.[0]?.payload as { label: string; debits: number } | undefined;
+              if (!active || !row) return null;
+              // The same card as the other charts, so it reads in either theme.
+              return (
+                <div className="cat-tip">
+                  <p className="cat-tip-head">
+                    <span>{row.label}</span>
+                    <span className="tabular">{inr(row.debits)}</span>
+                  </p>
+                  <p className="text-[11.5px] text-ink2">spend</p>
+                </div>
+              );
+            }}
           />
           <Bar dataKey="debits" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false}>
             {rows.map((r) => (

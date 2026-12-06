@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import SectionTitle from "@/components/SectionTitle";
+import { CalendarClock, Check, ChevronDown, Undo2 } from "lucide-react";
 import { motion } from "motion/react";
 import BankBadge from "./BankBadge";
-import PayoffMeter from "./PayoffMeter";
+import PayoffBar from "./PayoffBar";
 import CreditCard from "./CreditCard";
 import { useToast } from "./Toasts";
 import { inr, localDay } from "@/lib/format";
@@ -63,10 +65,11 @@ export default function BillsPanel({
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
   const [showSettled, setShowSettled] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   if (bills.length === 0) return null;
 
-  const { current, open, settled: currentSettled, overdue, cleared, billed } =
+  const { current, open, settled: currentSettled, cleared, billed } =
     billCycle(bills as CycleBill[], now, month ?? undefined);
   // All time is every statement, not a cycle, and says so.
   const period = month ? "this cycle" : "across all statements";
@@ -146,7 +149,7 @@ export default function BillsPanel({
   return (
     <div className="card rise min-w-0 p-5" style={{ "--d": "120ms" } as React.CSSProperties}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="text-sm font-medium text-ink2">Bills</h2>
+        <SectionTitle icon={CalendarClock}>Bills</SectionTitle>
         <p className="text-xs text-ink2">
           {open.length > 0 && (
             <>
@@ -176,26 +179,22 @@ export default function BillsPanel({
           is a visible gap rather than a number to work out. */}
       {billed > 0 && !allClear && (
         <div className="mt-3">
-          <PayoffMeter
-            bills={current.map((b) => ({ id: b.id, overdue: !b.settled && b.day < now }))}
-            settled={clearedTotal}
-            billed={billed}
+          <PayoffBar
             period={period}
-            remaining={open.length}
+            bills={current.map((b) => ({
+              id: b.id,
+              label: b.card_label,
+              amount: Number(b.amount ?? 0),
+              settled: Boolean(b.settled),
+              overdue: !b.settled && b.day < now,
+            }))}
           />
         </div>
       )}
 
-      {overdue.length > 0 && !showSettled && (
-        <p className="mt-2 rounded-md border border-bad/40 bg-bad/10 px-2.5 py-1.5 text-xs text-bad">
-          {overdue.length === 1
-            ? "One bill is past its due date."
-            : `${overdue.length} bills are past their due date.`}
-        </p>
-      )}
 
       <ul className="mt-3 space-y-1.5">
-        {queue.slice(0, 8).map((b, i) => {
+        {(showAll ? queue : queue.slice(0, 8)).map((b, i) => {
           const late = !b.settled && b.day < now;
           const credit = Number(b.amount ?? 0) <= 0;
           return (
@@ -205,9 +204,15 @@ export default function BillsPanel({
               style={{ "--d": `${Math.min(i, 8) * 40}ms` } as React.CSSProperties}
             >
               <BankBadge bankId={b.bank_id} size={22} />
-              <span className="min-w-0 flex-1 truncate">
-                <span className="text-ink">{b.card_label}</span>{" "}
-                <span className="text-muted">•••• {b.last4 ?? "????"}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">
+                  <span className="text-ink">{b.card_label}</span>{" "}
+                  <span className="text-muted">•••• {b.last4 ?? "????"}</span>
+                </span>
+                {/* On a phone the status sits under the name instead of beside it. */}
+                <span className={`block truncate text-[10.5px] sm:hidden ${late ? "text-bad" : "text-muted"}`}>
+                  {b.settled ? "settled" : relative(b.day, now)}
+                </span>
               </span>
               <span className={`hidden whitespace-nowrap sm:inline ${late ? "text-bad" : "text-muted"}`}>
                 {b.settled ? (
@@ -223,13 +228,19 @@ export default function BillsPanel({
                 <button
                   onClick={() => settle(b, !b.settled)}
                   disabled={busy === b.id}
-                  className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] transition-colors disabled:opacity-40 ${
+                  aria-label={b.settled ? `Mark ${b.card_label} as unsettled` : `Mark ${b.card_label} as settled`}
+                  title={b.settled ? "Mark as unsettled" : "Mark as settled"}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-1 text-[10.5px] transition-colors disabled:opacity-40 sm:px-2 sm:py-0.5 ${
                     b.settled
                       ? "border-line text-muted hover:border-muted hover:text-ink"
                       : "border-good/50 text-good hover:bg-good/10"
                   }`}
                 >
-                  {busy === b.id ? "..." : b.settled ? "Mark as unsettled" : "Mark as settled"}
+                  {busy !== b.id &&
+                    (b.settled ? <Undo2 size={11} strokeWidth={2} aria-hidden /> : <Check size={11} strokeWidth={2.2} aria-hidden />)}
+                  <span className={busy === b.id ? "" : "hidden sm:inline"}>
+                    {busy === b.id ? "..." : b.settled ? "Mark as unsettled" : "Mark as settled"}
+                  </span>
                 </button>
               )}
               {credit && <span className="shrink-0 text-[11px] text-good">in credit</span>}
@@ -239,7 +250,15 @@ export default function BillsPanel({
       </ul>
 
       {queue.length > 8 && (
-        <p className="mt-2 text-[11px] text-muted">{queue.length - 8} more on the statements page.</p>
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          aria-expanded={showAll}
+          className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-accent transition-colors hover:bg-accent/10"
+        >
+          <ChevronDown size={14} className={`transition-transform ${showAll ? "rotate-180" : ""}`} aria-hidden />
+          {showAll ? "Show fewer" : `Show ${queue.length - 8} more`}
+        </button>
       )}
       {allClear && !showSettled && (
         <div className="allclear">

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import SectionTitle from "@/components/SectionTitle";
+import { Repeat } from "lucide-react";
 import { motion } from "motion/react";
 import BankBadge from "./BankBadge";
 import { daysUntil, inr } from "@/lib/format";
@@ -73,7 +75,7 @@ function Row({ sub, delay, now }: { sub: Subscription; delay: number; now: numbe
                 Next <span className="text-ink2">{shortDay(sub.nextDue)}</span>
               </span>
               <span>
-                <span className="text-ink2">{inr(sub.perYear)}</span> a year
+                <span className="text-ink2">{inr(sub.perYear, 0)}</span> a year
               </span>
               {Math.abs(drift) >= 0.01 && (
                 <span className={drift > 0 ? "text-warn" : "text-good"}>
@@ -106,7 +108,7 @@ export default function Subscriptions({ subs }: { subs: Subscription[] }) {
   if (subs.length === 0)
     return (
       <div className="card rise min-w-0 p-5" style={{ "--d": "300ms" } as React.CSSProperties}>
-        <h2 className="text-sm font-medium text-ink2">Recurring</h2>
+        <SectionTitle icon={Repeat}>Recurring</SectionTitle>
         <div className="sub-empty">
           <span className="sub-empty-icon" aria-hidden>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -137,10 +139,10 @@ export default function Subscriptions({ subs }: { subs: Subscription[] }) {
     <div className="card rise min-w-0 p-5" style={{ "--d": "300ms" } as React.CSSProperties}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-sm font-medium text-ink2">Recurring</h2>
-          <p className="mt-0.5 text-xl font-semibold tabular tracking-tight">{inr(monthly)}</p>
+          <SectionTitle icon={Repeat}>Recurring</SectionTitle>
+          <p className="mt-0.5 text-xl font-semibold tabular tracking-tight">{inr(monthly, 0)}</p>
           <p className="text-[11px] text-muted">
-            a month across {subs.length} subscription{subs.length === 1 ? "" : "s"} · {inr(monthly * 12)} a year
+            a month across {subs.length} subscription{subs.length === 1 ? "" : "s"} · {inr(monthly * 12, 0)} a year
             {soon > 0 && <span className="text-warn"> · {soon} due within a week</span>}
           </p>
         </div>

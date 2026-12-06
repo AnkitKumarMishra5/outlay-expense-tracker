@@ -1,7 +1,7 @@
 "use client";
 
 import { bankById } from "@/lib/banks";
-import { inr } from "@/lib/format";
+import { inr, inrLike } from "@/lib/format";
 import CountUp from "./CountUp";
 import type { RangeStats } from "./CardRail";
 
@@ -47,7 +47,7 @@ export default function CardBack({
               <div className="min-w-0">
                 <p className="text-[9px] uppercase tracking-[0.16em] text-white/45">Spend</p>
                 <p className="cc-figure truncate text-[21px] font-semibold leading-none tracking-tight text-white">
-                  <CountUp value={stats.debits} format={inr} />
+                  <CountUp value={stats.debits} format={inrLike(stats.debits)} />
                 </p>
               </div>
               <p className="shrink-0 text-right text-[10px] leading-tight text-white/55">

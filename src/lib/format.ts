@@ -1,10 +1,33 @@
-export const inr = (n: number, decimals = 0) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: decimals,
-    minimumFractionDigits: decimals,
-  }).format(n);
+const rupeeFormats = new Map<number, Intl.NumberFormat>();
+function rupees(decimals: number) {
+  let f = rupeeFormats.get(decimals);
+  if (!f) {
+    f = new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: decimals,
+      minimumFractionDigits: decimals,
+    });
+    rupeeFormats.set(decimals, f);
+  }
+  return f;
+}
+
+/** Whether an amount is a whole number of rupees, ignoring floating-point dust. */
+export const wholeRupees = (n: number) => Math.abs(n * 100 - Math.round(n) * 100) < 0.5;
+
+/**
+ * An amount the way a statement prints it: paise when it has them, whole rupees
+ * when it does not. Pass decimals only for estimates, such as an average.
+ */
+export const inr = (n: number, decimals?: number) =>
+  rupees(decimals ?? (wholeRupees(n) ? 0 : 2)).format(n);
+
+/** A difference with its sign in front: +₹0.51, −₹0.82. */
+export const signedInr = (n: number) => `${n < 0 ? "\u2212" : "+"}${inr(Math.abs(n))}`;
+
+/** For a figure that counts up to target: every frame keeps the target's precision. */
+export const inrLike = (target: number) => (n: number) => inr(n, wholeRupees(target) ? 0 : 2);
 
 export type Range = "month" | "3m" | "6m" | "fy" | "all";
 
@@ -98,5 +121,3 @@ function trim(n: number): string {
 }
 
 /** A whole-rupee figure as a statement printing whole rupees shows it, otherwise to the paisa. */
-export const wholeRupees = (n: number) => Math.abs(n * 100 - Math.round(n) * 100) < 0.5;
-export const printedInr = (n: number) => inr(n, wholeRupees(n) ? 0 : 2);

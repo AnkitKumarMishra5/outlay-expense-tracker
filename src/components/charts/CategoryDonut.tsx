@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import CategoryIcon from "@/components/CategoryIcon";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { inr } from "@/lib/format";
 import { categoryColor, useChartTokens } from "@/lib/chartTokens";
@@ -85,9 +86,15 @@ export default function CategoryDonut({ data }: { data: Slice[] }) {
             }
           >
             <span
-              className="h-2.5 w-2.5 shrink-0 rounded-sm transition-transform duration-200"
-              style={{ background: s.color, transform: active === i ? "scale(1.45)" : "none" }}
-            />
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md transition-transform duration-200"
+              style={{
+                color: s.color,
+                background: `color-mix(in srgb, ${s.color} 16%, transparent)`,
+                transform: active === i ? "scale(1.12)" : "none",
+              }}
+            >
+              <CategoryIcon category={s.name} size={13} />
+            </span>
             <span className="truncate text-ink2">{s.name}</span>
             <span className="ml-auto tabular">{inr(s.value)}</span>
             <span className="w-10 text-right text-xs text-muted tabular">{Math.round((s.value / total) * 100)}%</span>

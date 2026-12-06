@@ -64,7 +64,9 @@ export async function GET(req: NextRequest) {
       `SELECT COUNT(*)::int AS n,
               COALESCE(SUM(CASE WHEN t.type='debit' THEN t.amount END), 0) AS debits,
               COALESCE(SUM(CASE WHEN t.type='credit' THEN t.amount END), 0) AS credits,
-              COALESCE(SUM(CASE WHEN t.type='credit' AND t.category = 'Payments' THEN t.amount END), 0) AS payments
+              COALESCE(SUM(CASE WHEN t.type='credit' AND t.category = 'Payments' THEN t.amount END), 0) AS payments,
+              COUNT(*) FILTER (WHERE t.type='debit')::int AS spend_n,
+              COUNT(*) FILTER (WHERE t.type='credit' AND t.category = 'Payments')::int AS payment_n
        FROM transactions t ${W}`,
       args
     ),
@@ -91,6 +93,8 @@ export async function GET(req: NextRequest) {
     debits: Number(totals.rows[0].debits),
     credits: Number(totals.rows[0].credits),
     payments: Number(totals.rows[0].payments),
+    spendCount: Number(totals.rows[0].spend_n),
+    paymentCount: Number(totals.rows[0].payment_n),
     months: statementMonths.rows.map((r) => r.month as string),
   });
 }

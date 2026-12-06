@@ -569,7 +569,7 @@ export default function SpendCalendar({
         </div>
         <div className="rounded-lg border border-line bg-surface2 p-3">
           <p className="text-muted">Average per spend date</p>
-          <p className="mt-0.5 tabular">{activeDays ? inr(monthSpend / activeDays) : "n/a"}</p>
+          <p className="mt-0.5 tabular">{activeDays ? inr(monthSpend / activeDays, 0) : "n/a"}</p>
         </div>
       </div>
     </div>

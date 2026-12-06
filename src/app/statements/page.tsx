@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import BankBadge from "@/components/BankBadge";
-import { inr, monthTitle, printedInr } from "@/lib/format";
+import { inr, monthTitle } from "@/lib/format";
 import MonthPicker from "@/components/MonthPicker";
 import { Check } from "@/lib/types";
 import { parseReviewed, withReviewed } from "@/lib/checks";
@@ -216,7 +216,7 @@ export default function Statements() {
                           {/* What the bill came to, the way the statement leads
                               with it; spend only when no total was printed. */}
                           <span className="flex min-w-[5.5rem] flex-col items-end gap-1">
-                            <span className="font-medium tabular">{printedInr(Math.abs(due))}</span>
+                            <span className="font-medium tabular">{inr(Math.abs(due))}</span>
                             {s.paid_at ? (
                               <span className="settled-seal" title={`Settled on ${s.paid_at.slice(0, 10)}`}>
                                 Settled
