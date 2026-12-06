@@ -86,7 +86,7 @@ export async function sweepAccount(userId: string, month: string | null = null):
       status: 502,
       error:
         outcome.status === "unreachable"
-          ? `The AI service could not be reached, so nothing changed. This did not use up a run.${outcome.reason ? ` ${outcome.reason}` : ""}`
+          ? "The AI service could not be reached, so nothing changed. This did not use up a run."
           : "The AI answered in a way Outlay could not read, so nothing changed. This did not use up a run.",
       reviewed: rows.length,
       proposals: [],
