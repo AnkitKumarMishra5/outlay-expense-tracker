@@ -2,7 +2,7 @@ import { DEMO_CARDS, DEMO_DUES, DEMO_TXNS } from "./demo";
 import { Analytics, Timeline } from "./types";
 import { detectSubscriptions } from "./subscriptions";
 import { Range, rangeStart } from "./format";
-import { PAYMENT_PATTERN } from "./categories";
+import { isPayment } from "./categories";
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -128,7 +128,7 @@ export function demoAnalytics(range: Range, cardIndex: number | null, month?: st
     totals: {
       debits: round(debits.reduce((a, t) => a + t.amount, 0)),
       credits: round(credits.reduce((a, t) => a + t.amount, 0)),
-      payments: round(credits.filter((t) => new RegExp(PAYMENT_PATTERN, "i").test(t.desc)).reduce((a, t) => a + t.amount, 0)),
+      payments: round(credits.filter((t) => isPayment(t.desc)).reduce((a, t) => a + t.amount, 0)),
       fees: round(debits.filter((t) => t.category === "Fees & Charges").reduce((a, t) => a + t.amount, 0)),
       txns: rows.length,
       spend_txns: debits.length,

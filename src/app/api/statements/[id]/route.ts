@@ -6,6 +6,7 @@ import { decryptOrNull } from "@/lib/crypto";
 import { aiState } from "@/lib/aiQuota";
 import { parseReviewed } from "@/lib/checks";
 import type { Check } from "@/lib/types";
+import { log } from "@/lib/log";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const userId = await currentUserId(req);
@@ -50,6 +51,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     return res.rowsAffected;
   });
   if (!affected) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  log.info("statement.settle", { userId, statementId: id, paid: Boolean(body.paid) });
   return NextResponse.json({ ok: true, paid: body.paid });
 }
 
@@ -90,5 +92,6 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
   const c = await db();
   const res = await c.execute("DELETE FROM statements WHERE id = $1 AND user_id = $2", [id, userId]);
   if (!res.rowsAffected) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  log.info("statement.delete", { userId, statementId: id });
   return NextResponse.json({ ok: true });
 }

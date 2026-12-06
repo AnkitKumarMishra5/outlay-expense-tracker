@@ -1,4 +1,6 @@
+import { NOT_PAYMENT_PATTERN, PAYMENT_PATTERN } from "./categories";
 import { Pool, type PoolClient } from "pg";
+import { errorText, log } from "./log";
 
 export interface Row {
   [key: string]: unknown;
@@ -134,9 +136,18 @@ const MIGRATIONS = [
      s.created_at
    ), 1, 7)
    WHERE s.statement_month IS NULL`,
-  `UPDATE transactions SET category = 'Other' WHERE type = 'debit' AND category IN ('Payments & Refunds', 'Credits')`,
-  `UPDATE transactions SET category = 'Credits' WHERE type = 'credit' AND category <> 'Credits'`,
-  `DELETE FROM category_rules WHERE category IN ('Payments & Refunds', 'Credits')`,
+  `UPDATE transactions SET category = 'Other' WHERE type = 'debit' AND category IN ('Payments & Refunds', 'Credits', 'Payments')`,
+  `UPDATE transactions SET category = 'Credits' WHERE type = 'credit' AND category NOT IN ('Credits', 'Payments')`,
+  `DELETE FROM category_rules WHERE category IN ('Payments & Refunds', 'Credits', 'Payments')`,
+  `CREATE TABLE IF NOT EXISTS app_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`,
+  `WITH first_run AS (
+     INSERT INTO app_migrations (name, applied_at) VALUES ('payments-category', now()::text)
+     ON CONFLICT (name) DO NOTHING RETURNING 1
+   )
+   UPDATE transactions SET category = 'Payments'
+    WHERE type = 'credit' AND category = 'Credits'
+      AND description ~* '${PAYMENT_PATTERN}' AND description !~* '${NOT_PAYMENT_PATTERN}'
+      AND EXISTS (SELECT 1 FROM first_run)`,
 ];
 
 function makePool(): Pool {
@@ -144,7 +155,7 @@ function makePool(): Pool {
   if (!url) throw new Error("DATABASE_URL is not set.");
   const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url);
   return new Pool({
-    connectionString: url,
+    connectionString: url.replace(/([?&]sslmode=)(?:prefer|require|verify-ca)\b/i, "$1verify-full"),
     ssl: local ? undefined : { rejectUnauthorized: true },
     max: 5,
     idleTimeoutMillis: 10_000,
@@ -160,6 +171,7 @@ function wrap(run: (text: string, values: unknown[]) => Promise<{ rows: unknown[
 }
 
 async function init(p: Pool): Promise<void> {
+  const started = Date.now();
   const c = await p.connect();
   try {
     await c.query("BEGIN");
@@ -167,8 +179,10 @@ async function init(p: Pool): Promise<void> {
     for (const stmt of SCHEMA) await c.query(stmt);
     for (const stmt of MIGRATIONS) await c.query(stmt);
     await c.query("COMMIT");
+    log.info("db.ready", { ms: Date.now() - started });
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
+    log.error("db.init_failed", { error: errorText(e) });
     throw e;
   } finally {
     c.release();

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/crypto";
 import { issueToken, sessionSecret } from "@/lib/session";
 import { attachSession } from "@/lib/authCookies";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   if (rateLimited(`${ip}:${email}`)) {
+    log.warn("auth.login_rate_limited");
     return NextResponse.json({ error: "Too many attempts. Wait a minute and try again." }, { status: 429 });
   }
 
@@ -36,6 +38,7 @@ export async function POST(req: NextRequest) {
   const row = rs.rows[0] as unknown as { id: string; password_hash: string } | undefined;
   const ok = row ? verifyPassword(password, row.password_hash) : false;
   if (!row || !ok) {
+    log.warn("auth.login_failed", { reason: row ? "wrong_password" : "unknown_account" });
     return NextResponse.json({ error: "Email or password is incorrect." }, { status: 401 });
   }
   attempts.delete(`${ip}:${email}`);
@@ -43,6 +46,7 @@ export async function POST(req: NextRequest) {
   const secret = sessionSecret();
   if (!secret) return NextResponse.json({ error: "Server key missing." }, { status: 503 });
   const { token, expiresAt } = await issueToken(secret, row.id);
+  log.info("auth.login", { userId: row.id });
   return attachSession(
     NextResponse.json({ ok: true, expiresAt }),
     token,

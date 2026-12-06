@@ -5,6 +5,7 @@ import { SPEND_CATEGORIES } from "./categories";
 import { revalidate } from "./revalidate";
 import { loadRules } from "./categoryRules";
 import { decryptOrNull } from "./crypto";
+import { log } from "./log";
 
 export interface AiProposal {
   id: string;
@@ -112,6 +113,7 @@ export async function sweepAccount(userId: string, month: string | null = null):
     });
   }
 
+  log.info("ai.sweep", { userId, month, reviewed: rows.length, proposed: proposals.length });
   return { ok: true, reviewed: rows.length, proposals, ai: await sweepState(c.execute, userId) };
 }
 
@@ -145,5 +147,6 @@ export async function applySweep(
     }
   });
 
+  log.info("ai.sweep_apply", { userId, proposed: changes.length, applied: applicable.length });
   return { applied: applicable.length };
 }

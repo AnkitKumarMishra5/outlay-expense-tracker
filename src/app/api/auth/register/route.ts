@@ -3,6 +3,7 @@ import { db, now, uid } from "@/lib/db";
 import { hashPassword } from "@/lib/crypto";
 import { issueToken, sessionSecret } from "@/lib/session";
 import { attachSession } from "@/lib/authCookies";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "This deployment is not accepting new accounts." }, { status: 503 });
   }
   if (invite !== required) {
+    log.warn("auth.register_rejected", { reason: "invite_code" });
     return NextResponse.json({ error: "That invite code is not valid." }, { status: 403 });
   }
   if (!EMAIL_RE.test(email)) {
@@ -39,6 +41,7 @@ export async function POST(req: NextRequest) {
   const secret = sessionSecret();
   if (!secret) return NextResponse.json({ error: "Server key missing." }, { status: 503 });
   const { token, expiresAt } = await issueToken(secret, id);
+  log.info("auth.register", { userId: id });
   return attachSession(
     NextResponse.json({ ok: true, email }),
     token,

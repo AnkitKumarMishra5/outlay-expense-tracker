@@ -114,7 +114,9 @@ export default function Upload() {
   const [ai, setAi] = useState<AiInfo>({ configured: false, limit: 2 });
   const [aiProgress, setAiProgress] = useState<AiProgress | null>(null);
   const [aiOutcome, setAiOutcome] = useState<AiOutcome | null>(null);
-  const [aiEdits, setAiEdits] = useState<Record<string, string>>({});
+  const [decisions, setDecisions] = useState<Record<string, { keep: boolean; category: string }>>({});
+  const [applied, setApplied] = useState<number | null>(null);
+  const applying = useLock();
   const outcomeRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
   // The queue reads from here, not from the render it started in, so files
@@ -271,16 +273,28 @@ export default function Upload() {
     }
   }
 
-  /** Fix one of the AI's picks by hand. Saves at once. */
-  async function adjust(change: AiChange, next: string) {
-    setAiEdits((prev) => ({ ...prev, [change.id]: next }));
-    const res = await fetch(`/api/transactions/${change.id}`, {
-      method: "PATCH",
+  /** Save the suggestions the reader kept. Nothing the AI proposed is written before this. */
+  async function applySuggestions(changes: AiChange[]) {
+    const picked = changes
+      .filter((ch) => decisions[ch.id]?.keep && decisions[ch.id].category !== ch.from)
+      .map((ch) => ({ id: ch.id, category: decisions[ch.id].category }));
+    if (!picked.length) {
+      setApplied(0);
+      toast.push("Nothing applied", { detail: "Every suggestion was left out.", tone: "info" });
+      return;
+    }
+    const res = await fetch("/api/transactions/recategorize", {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: next }),
-    });
-    if (res.ok) play("tick");
-    else toast.push("Could not change that category", { tone: "bad" });
+      body: JSON.stringify({ changes: picked }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      toast.push("Those changes could not be saved.", { tone: "bad" });
+      return;
+    }
+    play("settle");
+    setApplied(picked.length);
+    toast.push(`${picked.length} categor${picked.length === 1 ? "y" : "ies"} updated`, { tone: "good" });
   }
 
   function suggestedName(d?: Parsed["detection"]): string {
@@ -380,6 +394,7 @@ export default function Upload() {
     const spentCopy = "This card has had both of its AI reviews this month, so the keyword categories were kept. They come back on the 1st.";
     setBusy(true);
     setAiOutcome(null);
+    setApplied(null);
     for (const x of review) patch(x.item.id, { status: "ai", aiNote: undefined, aiTone: undefined });
 
     // One model call for the whole batch, one review off each card involved.
@@ -423,11 +438,14 @@ export default function Upload() {
         aiTone: st.skipped ? "warn" : "good",
         aiNote: st.skipped
           ? spentCopy
-          : st.changed === 0
+          : st.suggested === 0
             ? `AI looked at all ${st.reviewed} categories and they were already right.`
-            : `AI refined ${st.changed} of ${st.reviewed} categories, shown below.`,
+            : `AI suggests ${st.suggested} change${st.suggested === 1 ? "" : "s"}. Review them below.`,
       });
     }
+    setDecisions(
+      Object.fromEntries(results.flatMap((st) => st.changes.map((ch) => [ch.id, { keep: true, category: ch.to }])))
+    );
     setAiOutcome({
       statements: results.map((st) => ({
         ...st,
@@ -942,11 +960,12 @@ export default function Upload() {
                 ? aiOutcome.error
                 : (() => {
                     const reviewed = aiOutcome.statements.reduce((a, s) => a + s.reviewed, 0);
-                    const changed = aiOutcome.statements.reduce((a, s) => a + s.changed, 0);
+                    const suggested = aiOutcome.statements.reduce((a, s) => a + s.suggested, 0);
                     const files = aiOutcome.statements.filter((s) => !s.skipped).length;
-                    return changed === 0
-                      ? `Looked at all ${reviewed} categories across ${files} statement${files === 1 ? "" : "s"}. They were already right.`
-                      : `Refined ${changed} of ${reviewed} categories across ${files} statement${files === 1 ? "" : "s"}.`;
+                    const across = `across ${files} statement${files === 1 ? "" : "s"}`;
+                    if (suggested === 0) return `Looked at all ${reviewed} categories ${across}. They were already right.`;
+                    if (applied !== null) return `Applied ${applied} of ${suggested} suggested changes ${across}.`;
+                    return `Read ${reviewed} categories ${across} and suggests ${suggested} change${suggested === 1 ? "" : "s"}. Nothing is saved until you apply.`;
                   })()}
             </p>
           </div>
@@ -965,7 +984,7 @@ export default function Upload() {
                         </span>
                       )}
                       <span className={`ml-auto ${s.skipped ? "text-warn" : "text-good"}`}>
-                        {s.skipped ? "AI reviews for this card are used this month" : `${s.changed} of ${s.reviewed} refined`}
+                        {s.skipped ? "AI reviews for this card are used this month" : `${s.suggested} of ${s.reviewed} to change`}
                       </span>
                     </p>
                     {s.changes.length > 0 && (
@@ -973,17 +992,28 @@ export default function Upload() {
                         {s.changes.map((ch, i) => (
                           <li
                             key={ch.id}
-                            className="ai-change-row flex flex-wrap items-center gap-2 rounded-md bg-surface2 px-2.5 py-1.5 text-xs"
+                            className={`ai-change-row flex flex-wrap items-center gap-2 rounded-md bg-surface2 px-2.5 py-1.5 text-xs ${
+                              decisions[ch.id]?.keep ? "" : "opacity-50"
+                            }`}
                             style={{ "--d": `${Math.min(i, 12) * 40}ms` } as React.CSSProperties}
                           >
+                            <input
+                              type="checkbox"
+                              checked={decisions[ch.id]?.keep ?? false}
+                              disabled={applied !== null}
+                              onChange={(e) =>
+                                setDecisions((prev) => ({ ...prev, [ch.id]: { ...prev[ch.id], keep: e.target.checked } }))
+                              }
+                              aria-label={`Apply the change to ${ch.description}`}
+                            />
                             <span className="min-w-0 flex-1 truncate text-ink" title={ch.description}>{ch.description}</span>
                             <span className="text-muted line-through">{ch.from}</span>
                             <span className="text-muted" aria-hidden>→</span>
                             <CategorySelect
-                              value={aiEdits[ch.id] ?? ch.to}
-                              onChange={(next) => adjust(ch, next)}
+                              value={decisions[ch.id]?.category ?? ch.to}
+                              onChange={(next) => setDecisions((prev) => ({ ...prev, [ch.id]: { keep: true, category: next } }))}
                               label={`Category for ${ch.description}`}
-                              flash={!aiEdits[ch.id]}
+                              disabled={applied !== null}
                             />
                           </li>
                         ))}
@@ -995,6 +1025,34 @@ export default function Upload() {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
+            {applied === null && aiOutcome.statements.some((s) => s.changes.length > 0) &&
+              (() => {
+                const all = aiOutcome.statements.flatMap((s) => s.changes);
+                const kept = all.filter((ch) => decisions[ch.id]?.keep).length;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => applying.run(() => applySuggestions(all), "apply")}
+                      disabled={applying.isPending("apply")}
+                      className="ai-btn px-4 py-2 text-sm disabled:opacity-50"
+                    >
+                      <BotMark />
+                      {applying.isPending("apply") ? "Applying…" : `Apply ${kept} change${kept === 1 ? "" : "s"}`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setApplied(0);
+                        toast.push("Suggestions discarded", { detail: "Your categories are unchanged.", tone: "info" });
+                      }}
+                      className="rounded-lg border border-line px-4 py-2 text-sm text-ink2 hover:border-muted"
+                    >
+                      Discard
+                    </button>
+                  </>
+                );
+              })()}
             {aiOutcome.error && aiOutcome.retry?.length ? (
               <button
                 type="button"
@@ -1012,8 +1070,8 @@ export default function Upload() {
             <Link href="/dashboard" className="rounded-lg border border-line px-4 py-2 text-sm text-ink2 hover:border-muted">
               Dashboard
             </Link>
-            {aiOutcome.statements.some((s) => s.changes.length > 0) && (
-              <span className="text-xs text-muted">Disagree with one? Pick another category above, it saves at once.</span>
+            {applied === null && aiOutcome.statements.some((s) => s.changes.length > 0) && (
+              <span className="text-xs text-muted">Untick a suggestion to leave it out, or pick another category.</span>
             )}
           </div>
         </div>

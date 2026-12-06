@@ -39,6 +39,9 @@ interface StatementRow {
   period_end: string | null;
   statement_date: string | null;
   due_date: string | null;
+  statement_month: string | null;
+  total_due: number | null;
+  previous_balance: number | null;
   txn_count: number;
 }
 
@@ -135,9 +138,23 @@ export default function TransactionsPage() {
   const visibleStatements = statements.filter(
     (s) =>
       (!cardId || s.card_id === cardId) &&
-      (!month || (s.statement_date ?? s.period_end ?? s.due_date ?? "").slice(0, 7) === month)
+      (!month || (s.statement_month ?? (s.statement_date ?? s.period_end ?? s.due_date ?? "").slice(0, 7)) === month)
   );
   const latest = months[0] ?? null;
+
+  const inView = statementId ? statements.filter((s) => s.id === statementId) : visibleStatements;
+  const reconcile =
+    !category && !type && !search && month && inView.length > 0 && inView.every((s) => s.total_due != null)
+      ? (() => {
+          const printed = inView.reduce((a, s) => a + Number(s.total_due), 0);
+          const refunds = summary.credits - summary.payments;
+          const net = summary.debits - refunds;
+          const knownPrevious = inView.every((s) => s.previous_balance != null);
+          const previous = inView.reduce((a, s) => a + Number(s.previous_balance ?? 0), 0);
+          const expected = previous - summary.payments + net;
+          return { printed, refunds, net, knownPrevious, previous, expected, off: Math.abs(expected - printed) };
+        })()
+      : null;
 
   async function setRowCategory(row: Row, next: string) {
     setBusy(row.id);
@@ -197,6 +214,30 @@ export default function TransactionsPage() {
           </Link>
         </span>
       </div>
+      {reconcile && (
+        <p className="-mt-2 text-sm text-ink2">
+          Statement due <span className="tabular font-medium text-ink">{inr(reconcile.printed, 2)}</span>
+          <span className="text-muted"> · </span>
+          spends <span className="tabular">{inr(summary.debits, 2)}</span> − refunds &amp; cashbacks{" "}
+          <span className="tabular">{inr(reconcile.refunds, 2)}</span> ={" "}
+          <span className="tabular font-medium text-ink">{inr(reconcile.net, 2)}</span>
+          {reconcile.knownPrevious ? (
+            <>
+              <span className="text-muted"> · </span>
+              previous balance <span className="tabular">{inr(reconcile.previous, 2)}</span> − payments{" "}
+              <span className="tabular">{inr(summary.payments, 2)}</span> + {inr(reconcile.net, 2)} ={" "}
+              <span className="tabular font-medium text-ink">{inr(reconcile.expected, 2)}</span>{" "}
+              {reconcile.off < 1 ? (
+                <span className="text-good">✓ matches</span>
+              ) : (
+                <span className="text-bad">✗ off by {inr(reconcile.off, 2)}</span>
+              )}
+            </>
+          ) : (
+            <span className="text-muted"> · no previous balance printed, so the match cannot be checked</span>
+          )}
+        </p>
+      )}
 
       <div className="card space-y-4 p-4 sm:p-5">
         {/* Which statement month, and which side of the ledger. The rest narrows within it. */}

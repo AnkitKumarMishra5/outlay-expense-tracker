@@ -4,6 +4,7 @@ import { ParsedTxn, Check, StatementSummary } from "@/lib/types";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { decryptOrNull } from "@/lib/crypto";
 import { statementMonthFor } from "@/lib/bills";
+import { log } from "@/lib/log";
 
 export async function GET(req: NextRequest) {
   const userId = await currentUserId(req);
@@ -117,5 +118,6 @@ export async function POST(req: NextRequest) {
     }
   });
 
+  log.info("statement.save", { userId, statementId: stmtId, cardId: body.cardId, txns: txns.length });
   return NextResponse.json({ ok: true, id: stmtId });
 }

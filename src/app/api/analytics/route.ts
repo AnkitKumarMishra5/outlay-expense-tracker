@@ -3,7 +3,6 @@ import { db } from "@/lib/db";
 import { Range, monthWindow, rangeStart, shiftMonth } from "@/lib/format";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { decryptOrNull } from "@/lib/crypto";
-import { PAYMENT_PATTERN } from "@/lib/categories";
 
 export async function GET(req: NextRequest) {
   const userId = await currentUserId(req);
@@ -79,13 +78,13 @@ export async function GET(req: NextRequest) {
       `SELECT
          COALESCE(SUM(CASE WHEN type='debit' THEN amount END), 0) AS debits,
          COALESCE(SUM(CASE WHEN type='credit' THEN amount END), 0) AS credits,
-         COALESCE(SUM(CASE WHEN type='credit' AND description ~* $${args.length + 1} THEN amount END), 0) AS payments,
+         COALESCE(SUM(CASE WHEN type='credit' AND category = 'Payments' THEN amount END), 0) AS payments,
          COALESCE(SUM(CASE WHEN type='debit' AND is_fee=1 THEN amount END), 0) AS fees,
          COUNT(*)::int AS txns,
          COUNT(*) FILTER (WHERE type='debit')::int AS spend_txns,
          COUNT(*) FILTER (WHERE type='credit')::int AS credit_txns
        FROM transactions ${W}`,
-      [...args, PAYMENT_PATTERN]
+      args
     ),
     c.execute(
       `SELECT category, SUM(amount) AS total, COUNT(*)::int AS n

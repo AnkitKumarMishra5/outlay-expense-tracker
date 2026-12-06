@@ -8,11 +8,13 @@ import { runChecks, PriorStatementInfo } from "@/lib/checks";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { detectCard } from "@/lib/detect";
 import { loadRules } from "@/lib/categoryRules";
+import { log } from "@/lib/log";
 
 export const maxDuration = 60;
 const MAX_BYTES = 15 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
+  const started = Date.now();
   const userId = await currentUserId(req);
   if (!userId) return unauthorized();
   const form = await req.formData();
@@ -89,6 +91,7 @@ export async function POST(req: NextRequest) {
   const buffer = new Uint8Array(await file.arrayBuffer());
   const extracted = await unlockAndExtract(buffer, candidates);
   if (extracted.needsPassword) {
+    log.warn("statement.parse_locked", { userId, tried: extracted.triedCount });
     return NextResponse.json(
       { needsPassword: true, tried: extracted.triedCount, error: `Tried ${extracted.triedCount} password pattern(s), none opened this PDF. Enter the statement password once and it will be remembered for this card.` },
       { status: 422 }
@@ -138,6 +141,7 @@ export async function POST(req: NextRequest) {
   // number missing. Calling that "not a statement" sends people hunting for the
   // wrong problem, so say what is actually wrong.
   if (parsed.transactions.length === 0 && !hasNumbers(extracted.text)) {
+    log.warn("statement.parse_unreadable", { userId, reason: "no_digits", bank: detection.bankId });
     return NextResponse.json(
       {
         notAStatement: true,
@@ -150,6 +154,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (!detection.looksLikeStatement && parsed.transactions.length === 0) {
+    log.warn("statement.parse_unreadable", { userId, reason: "not_a_statement" });
     return NextResponse.json(
       {
         notAStatement: true,
@@ -172,6 +177,18 @@ export async function POST(req: NextRequest) {
     totalDue: r.total_due != null ? Number(r.total_due) : null,
   }));
   const checks = runChecks(parsed, priors);
+  log.info("statement.parse", {
+    userId,
+    bank: detection.bankId,
+    cardMatched: Boolean(matched),
+    txns: parsed.transactions.length,
+    checksPassed: checks.filter((ch) => ch.status === "pass").length,
+    checksWarned: checks.filter((ch) => ch.status === "warn").length,
+    checksFailed: checks.filter((ch) => ch.status === "fail").length,
+    failedChecks: checks.filter((ch) => ch.status === "fail").map((ch) => ch.id).join(",") || null,
+    passwordTries: extracted.triedCount,
+    ms: Date.now() - started,
+  });
 
   return NextResponse.json({
     filename: file.name,

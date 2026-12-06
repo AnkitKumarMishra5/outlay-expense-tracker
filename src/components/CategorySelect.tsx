@@ -1,7 +1,7 @@
 "use client";
 
 import { play } from "@/lib/sound";
-import { SPEND_CATEGORIES } from "@/lib/categories";
+import { CREDIT_CATEGORIES, SPEND_CATEGORIES } from "@/lib/categories";
 import { categoryColor, useChartTokens } from "@/lib/chartTokens";
 
 export default function CategorySelect({
@@ -17,21 +17,20 @@ export default function CategorySelect({
   disabled?: boolean;
   label: string;
   flash?: boolean;
-  /** A credit is always Credits, so there is nothing to pick. */
+  /** A credit picks between Payments and Credits only. */
   credit?: boolean;
 }) {
   const t = useChartTokens();
-  const shown = credit ? "Credits" : value;
+  const shown = credit && !(CREDIT_CATEGORIES as readonly string[]).includes(value) ? "Credits" : value;
   const color = categoryColor(shown, t);
-  const options: readonly string[] = credit ? ["Credits"] : SPEND_CATEGORIES;
+  const options: readonly string[] = credit ? CREDIT_CATEGORIES : SPEND_CATEGORIES;
 
   return (
     <span className={`cat-select ${flash ? "cat-flash" : ""}`} style={{ "--cat": color } as React.CSSProperties}>
       <span className="cat-dot" aria-hidden />
       <select
         value={shown}
-        disabled={disabled || credit}
-        title={credit ? "Money the card gave back is always Credits" : undefined}
+        disabled={disabled}
         onChange={(e) => {
           play("tick");
           onChange(e.target.value);
