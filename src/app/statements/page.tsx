@@ -80,8 +80,6 @@ export default function Statements() {
 
   const shown = rows
     .filter((s) => !month || monthOf(s) === month)
-    // Newest month first; inside a month the soonest due date leads, the larger
-    // bill first on the same date, and statements with no due date go last.
     .sort(
       (x, y) =>
         monthOf(y).localeCompare(monthOf(x)) ||

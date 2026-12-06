@@ -15,8 +15,7 @@ export async function GET(req: NextRequest) {
   const window = month && /^\d{4}-\d{2}$/.test(month) ? monthWindow(month) : null;
   const start = window ? window.start : rangeStart(range);
 
-  // A transaction belongs to the month its statement was generated in: a
-  // statement dated 12 August bills a cycle that opened on 13 July.
+  // A transaction belongs to the month its statement was generated in.
   const IN_MONTH = (pos: number) =>
     `statement_id IN (SELECT id FROM statements WHERE user_id = $1
        AND statement_month = $${pos})`;

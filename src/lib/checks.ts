@@ -168,7 +168,6 @@ export function runChecks(parsed: ParsedStatement, priors: PriorStatementInfo[],
       detail: summary.totalDue < 0 ? `Nothing to pay. The card is ${inr(-summary.totalDue)} in credit.` : "Nothing to pay this cycle.",
     });
   } else if (summary.dueDate) {
-    // Calendar days in India, where the cards are, whatever the server's clock zone.
     const todayIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
     const days = Math.round((Date.parse(summary.dueDate) - Date.parse(todayIst)) / 86_400_000);
     const paise = summary.totalDue !== undefined ? Math.round(summary.totalDue * 100) % 100 : 0;

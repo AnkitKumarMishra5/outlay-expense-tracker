@@ -74,8 +74,7 @@ function audio(): AudioContext | null {
     }
     master = ctx.createGain();
     // Levels were measured by rendering each cue offline: every one now peaks
-    // between -5 and -12 dBFS. At the old 0.06 they sat near -30, which is why
-    // half of them were inaudible over a laptop speaker.
+    // between -5 and -12 dBFS.
     master.gain.value = 0.9;
     // A limiter after the bus, because cues overlap (a toast on top of a
     // settle) and the sum would otherwise clip.

@@ -30,9 +30,8 @@ const TEMPLATES: [string, number, string][] = [
  *
  * The same digit set in Regular and in Bold covers noticeably different
  * amounts of the grid, and counting matching cells punishes that far harder
- * than it should: a bold 3 scored worse against a regular 3 than against a
- * regular 9. Blurring first compares where the ink is rather than how much of
- * it there is.
+ * than it should. Blurring first compares where the ink is rather than how
+ * much of it there is.
  */
 function soften(on: Uint8Array): Float32Array {
   const out = new Float32Array(W * H);

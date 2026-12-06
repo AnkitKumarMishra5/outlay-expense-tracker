@@ -47,13 +47,7 @@ export function isSettled(paidAt: string | null | undefined, totalDue: number | 
 
 /**
  * An ISO timestamp as the calendar day it was where the reader is. Slicing the
- * string instead gives the UTC day, which in IST is yesterday until 05:30.
- */
-/**
- * Whole calendar days from today to a YYYY-MM-DD day: 0 today, 1 tomorrow, -1
- * yesterday. Counted on the calendar, never from the clock: measuring from
- * "now" and rounding made a bill due today read "overdue by 1 day" after noon,
- * and one due tomorrow read "due today".
+ * string instead gives the UTC day.
  */
 export function daysUntil(day: string, from = new Date()): number {
   const [y, m, d] = day.slice(0, 10).split("-").map(Number);

@@ -24,8 +24,7 @@ const CHUNK = 400;
 
 export type AiOutcome =
   | { status: "ok"; categories: Map<string, string> }
-  /** The request never reached the model. */
-  | { status: "unreachable" }
+  | { status: "unreachable"; reason?: string }
   /** The model answered but the answer could not be read. */
   | { status: "unusable" };
 
@@ -33,7 +32,7 @@ async function callModel(
   key: string,
   payload: { i: number; d: string }[],
   system: string
-): Promise<unknown[] | "unreachable" | "unusable"> {
+): Promise<unknown[] | { unreachable: string } | "unusable"> {
   let res: Response;
   try {
     const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
@@ -46,17 +45,24 @@ async function callModel(
         generationConfig: {
           temperature: 0,
           responseMimeType: "application/json",
-          // Sorting rows into categories needs no reasoning, and thinking
-          // tokens eat into the free tier's quota. Only Flash 2.5 accepts 0.
           ...(model.startsWith("gemini-2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       }),
       signal: AbortSignal.timeout(45_000),
     });
-  } catch {
-    return "unreachable";
+  } catch (err) {
+    const timedOut = (err as { name?: string })?.name === "TimeoutError";
+    console.error("[ai] Gemini request failed:", err);
+    return { unreachable: timedOut ? "Gemini took longer than 45 seconds to answer." : "Gemini could not be reached from the server." };
   }
-  if (!res.ok) return "unreachable";
+  if (!res.ok) {
+    let message = "";
+    try {
+      message = String((await res.json())?.error?.message ?? "");
+    } catch {}
+    console.error(`[ai] Gemini answered ${res.status}: ${message}`);
+    return { unreachable: `Gemini answered ${res.status}${message ? `: ${message.slice(0, 200)}` : "."}` };
+  }
   try {
     const data = await res.json();
     const text = (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
@@ -78,7 +84,8 @@ export async function aiCategorize(
   rules: CategoryRule[] = []
 ): Promise<AiOutcome> {
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key || rows.length === 0) return { status: "unreachable" };
+  if (!key) return { status: "unreachable", reason: "GEMINI_API_KEY is not set on the server. Add it in Vercel and redeploy." };
+  if (rows.length === 0) return { status: "unreachable" };
   const out = new Map<string, string>();
   const spendRules = rules.filter((r) => (SPEND_CATEGORIES as readonly string[]).includes(r.category));
 
@@ -95,7 +102,8 @@ export async function aiCategorize(
     const slice = open.slice(start, start + CHUNK);
     const payload = slice.map((r, i) => ({ i, d: redact(r.description).slice(0, 120) }));
     const answer = await callModel(key, payload, CATEGORY_SYSTEM);
-    if (answer === "unreachable") return start === 0 ? { status: "unreachable" } : { status: "unusable" };
+    if (typeof answer === "object" && !Array.isArray(answer))
+      return start === 0 ? { status: "unreachable", reason: answer.unreachable } : { status: "unusable" };
     if (answer === "unusable") return { status: "unusable" };
     for (const entry of answer as { i?: number; c?: string }[]) {
       const row = slice[entry?.i ?? -1];

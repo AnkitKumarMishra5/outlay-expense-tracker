@@ -25,9 +25,7 @@ export const SPEND_CATEGORIES = CATEGORIES.filter((c) => c !== "Credits");
 const any = (...parts: string[]) => new RegExp(parts.join("|"), "i");
 
 /**
- * A fragment that has to match a whole word. Short tokens need this: without
- * it "gas" fires inside "Las Vegas", "lab" inside "Adlabs", "chai" inside
- * "Chairman" and "digit" inside "Reliance Digital".
+ * A fragment that has to match a whole word. Short tokens need this.
  */
 const w = (s: string) => `\\b${s}\\b`;
 
@@ -36,9 +34,7 @@ const w = (s: string) => `\\b${s}\\b`;
  *
  * Rows the bank generated come first: a refund, a fee or an EMI instalment is
  * about the card itself, and the merchant name inside it is incidental.
- * "Refund - Swiggy order" is money coming back, not lunch. Merchant rules
- * follow, with Shopping last because it is the broadest, which lets
- * "Amazon Fresh" land in Groceries and "Reliance Digital" in Shopping.
+ * Merchant rules follow, with Shopping last because it is the broadest.
  */
 const RULES: [RegExp, Category][] = [
   [
@@ -221,11 +217,10 @@ function normalise(text: string): string {
 /**
  * The reader's rule that fits a description best, if any does.
  *
- * A keyword has to start where a word starts, so "gas" never fires inside
- * "Vegas", but it may run on into the next word, because statements glue
- * merchants to cities ("SWIGGYBengaluru"). PDFs also drop spaces outright
- * ("Department ofPosts"), so a keyword of six letters or more is tried again
- * with every space removed from both sides. A match at a word start beats a
+ * A keyword has to start where a word starts, but it may run on into the next
+ * word, because statements glue merchants to cities. PDFs also drop spaces
+ * outright, so a keyword of six letters or more is tried again with every
+ * space removed from both sides. A match at a word start beats a
  * run-together one, and between two of the same kind the longer keyword wins.
  */
 export function matchRule<R extends CategoryRule>(description: string, rules: R[]): R | null {

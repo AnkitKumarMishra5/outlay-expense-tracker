@@ -64,8 +64,6 @@ export default function DashboardView({
 
   const cycle = billCycle(data.dues ?? [], billToday(), month ?? undefined);
 
-  // Statements, not the calendar: a statement dated 12 August bills a cycle
-  // that opened in July, so its charges carry July dates.
   // The statement month on screen and the five before it, oldest first.
   const recentMonths = month ? [5, 4, 3, 2, 1, 0].map((back) => shiftMonth(month, -back)) : [];
   const billedSpend = cycle.current.reduce((a, b) => a + Number(b.total_debits ?? 0), 0);
