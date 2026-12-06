@@ -8,6 +8,7 @@ import Link from "next/link";
 import { CATEGORIES } from "@/lib/categories";
 import CategorySelect from "@/components/CategorySelect";
 import AiSweep from "@/components/AiSweep";
+import BillCheck from "@/components/BillCheck";
 import { inr, printedInr, wholeRupees } from "@/lib/format";
 import MonthPicker from "@/components/MonthPicker";
 import { CardRow } from "@/lib/types";
@@ -50,15 +51,6 @@ interface StatementRow {
 
 const field =
   "h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink2 outline-none transition-colors hover:border-muted focus:border-accent";
-
-/** Why the paise differ: the bank printed its bill in whole rupees. */
-function Rounded({ names, single }: { names: string[]; single: boolean }) {
-  return (
-    <span className="text-muted">
-      {single ? "the bank rounds this bill to the rupee" : `rounded to the rupee by ${names.join(", ")}`}{" "}
-    </span>
-  );
-}
 
 function periodLabel(s: StatementRow) {
   if (s.period_start && s.period_end) return `${s.period_start} to ${s.period_end}`;
@@ -201,6 +193,7 @@ export default function TransactionsPage() {
             rounders,
             roundingGap,
             printedText: inView.length === 1 ? printedInr(printed) : inr(printed, 2),
+            single: inView.length === 1,
           };
         })()
       : null;
@@ -242,17 +235,17 @@ export default function TransactionsPage() {
               <span className="text-muted"> · </span>
               <span className="tabular text-good">{inr(summary.credits)}</span> credits
               {/* Both parts live inside credits, so they read as a breakdown of it. */}
-              {summary.payments > 0 && summary.credits - summary.payments > 1 && (
+              {!reconcile && summary.payments > 0 && summary.credits - summary.payments > 1 && (
                 <span className="text-muted">
                   {" ("}
                   <span className="tabular text-ink2">{inr(summary.payments)}</span> payments +{" "}
                   <span className="tabular text-ink2">{inr(summary.credits - summary.payments)}</span> refunds &amp; cashbacks)
                 </span>
               )}
-              {summary.payments > 0 && summary.credits - summary.payments <= 1 && (
+              {!reconcile && summary.payments > 0 && summary.credits - summary.payments <= 1 && (
                 <span className="text-muted"> (all payments)</span>
               )}
-              {summary.payments === 0 && <span className="text-muted"> (all refunds &amp; cashbacks)</span>}
+              {!reconcile && summary.payments === 0 && <span className="text-muted"> (all refunds &amp; cashbacks)</span>}
             </>
           )}
         </p>
@@ -263,46 +256,7 @@ export default function TransactionsPage() {
           </Link>
         </span>
       </div>
-      {reconcile && (
-        <div className="-mt-2 space-y-0.5 text-sm text-ink2">
-          <p>
-            Statement due <span className="tabular font-medium text-ink">{reconcile.printedText}</span>
-            <span className="text-muted"> · </span>
-            spends <span className="tabular">{inr(summary.debits, 2)}</span> − refunds &amp; cashbacks{" "}
-            <span className="tabular">{inr(reconcile.refunds, 2)}</span> ={" "}
-            <span className="tabular font-medium text-ink">{inr(reconcile.net, 2)}</span>{" "}
-            {reconcile.matchesAlone && (
-              <>
-                {reconcile.roundingGap && <Rounded names={reconcile.rounders} single={inView.length === 1} />}
-                <span className="text-good">✓ matches</span>
-              </>
-            )}
-          </p>
-          <p className="text-muted">
-            Payments <span className="tabular text-ink2">{inr(summary.payments, 2)}</span> went to earlier bills, so they are not counted above.
-            {!reconcile.matchesAlone && (
-              <>
-                {" "}
-                {reconcile.carried >= 0 ? "Left unpaid" : "In credit"} from last bill{" "}
-                <span className="tabular text-ink2">{inr(Math.abs(reconcile.carried), 2)}</span>
-                {reconcile.carriedIn.length > 0 && (
-                  <> ({reconcile.carriedIn.map((c) => `${c.label} ${inr(c.amount, 2)}`).join(", ")})</>
-                )}
-                : {inr(reconcile.net, 2)} {reconcile.carried >= 0 ? "+" : "−"} {inr(Math.abs(reconcile.carried), 2)} ={" "}
-                <span className="tabular font-medium text-ink">{inr(reconcile.withCarried, 2)}</span>{" "}
-                {reconcile.off < reconcile.slack ? (
-                  <>
-                    {reconcile.roundingGap && <Rounded names={reconcile.rounders} single={inView.length === 1} />}
-                    <span className="text-good">✓ matches</span>
-                  </>
-                ) : (
-                  <span className="text-bad">✗ off by {inr(reconcile.off, 2)}</span>
-                )}
-              </>
-            )}
-          </p>
-        </div>
-      )}
+      {reconcile && <BillCheck r={reconcile} spends={summary.debits} payments={summary.payments} />}
 
       <div className="card space-y-4 p-4 sm:p-5">
         {/* Which statement month, and which side of the ledger. The rest narrows within it. */}

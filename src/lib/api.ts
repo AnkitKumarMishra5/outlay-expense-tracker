@@ -3,8 +3,8 @@
 /**
  * Responses kept in memory for this tab, so moving between pages shows what was
  * already loaded instead of fetching it again. Any change made through the API
- * clears it, here and in other open tabs, and an entry also lapses after a few
- * minutes in case something changed on another device. Never written to disk.
+ * clears it, here and in other open tabs, and an entry also lapses after half an
+ * hour in case something changed on another device. Never written to disk.
  */
 const cache = new Map<string, { at: number; data: unknown }>();
 /** Reads already on their way, so two components asking at once share one request. */
