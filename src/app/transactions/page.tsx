@@ -73,6 +73,9 @@ export default function TransactionsPage() {
   const [statements, setStatements] = useState<StatementRow[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState({ total: 0, debits: 0, credits: 0, payments: 0 });
+  /** Which filters the summary above was counted for, so a stale one is never compared. */
+  const [summaryFor, setSummaryFor] = useState<string | null>(null);
+  const [statementsLoaded, setStatementsLoaded] = useState(false);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,7 +105,11 @@ export default function TransactionsPage() {
   useEffect(() => {
     getJson<{ cards: CardRow[] }>("/api/cards", onExpired).then((d) => d && setCards(d.cards ?? []));
     getJson<{ statements: StatementRow[] }>("/api/statements", onExpired).then(
-      (d) => d && setStatements(d.statements ?? [])
+      (d) => {
+        if (!d) return;
+        setStatements(d.statements ?? []);
+        setStatementsLoaded(true);
+      }
     );
     // A month means the statement month everywhere, and the page opens on the
     // latest one rather than on the whole history.
@@ -125,6 +132,7 @@ export default function TransactionsPage() {
     if (order === "asc") p.set("sort", "asc");
     return p.toString();
   }, [cardId, statementId, category, type, search, offset, month, order]);
+  const filterKey = `${cardId}|${statementId}|${category}|${type}|${search}|${month}`;
 
   const load = useCallback(() => {
     if (month === undefined) return;
@@ -142,8 +150,9 @@ export default function TransactionsPage() {
       setRows((prev) => (d.offset > 0 ? [...prev, ...d.transactions] : d.transactions));
       setMore(d.more);
       setSummary({ total: d.total, debits: d.debits, credits: d.credits, payments: d.payments ?? 0 });
+      setSummaryFor(filterKey);
     });
-  }, [query, onExpired, month]);
+  }, [query, onExpired, month, filterKey]);
 
   useEffect(load, [load]);
 
@@ -156,6 +165,8 @@ export default function TransactionsPage() {
 
   const inView = statementId ? statements.filter((s) => s.id === statementId) : visibleStatements;
   const reconcile =
+    statementsLoaded &&
+    summaryFor === filterKey &&
     !category && !type && !search && month && inView.length > 0 && inView.every((s) => s.total_due != null)
       ? (() => {
           const printed = inView.reduce((a, s) => a + Number(s.total_due), 0);
