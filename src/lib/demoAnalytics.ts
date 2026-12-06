@@ -1,4 +1,4 @@
-import { DEMO_CARDS, DEMO_DUES, DEMO_TXNS } from "./demo";
+import { DEMO_CARDS, DEMO_DUES as RECORDED_DUES, DEMO_TXNS } from "./demo";
 import { Analytics, Timeline } from "./types";
 import { detectSubscriptions } from "./subscriptions";
 import { Range, rangeStart } from "./format";
@@ -13,8 +13,58 @@ function settledOn(dueDay: string): string {
   return new Date(when).toISOString().slice(0, 10);
 }
 
-/** The demo's statement months, newest first. */
-export const DEMO_MONTHS = [...new Set(DEMO_DUES.map((d) => d.statementDate.slice(0, 7)))].sort().reverse();
+/** The statement months as recorded in the demo data, newest first. */
+const RECORDED_MONTHS = [...new Set(RECORDED_DUES.map((d) => d.statementDate.slice(0, 7)))].sort().reverse();
+
+/**
+ * How many months to move every demo date so its newest cycle is the one a
+ * visitor is living in: statements close on the 12th, so before the 13th that
+ * is last month's. The data stays the same; only the calendar slides.
+ */
+const SHIFT = (() => {
+  const now = new Date();
+  const index = now.getFullYear() * 12 + now.getMonth() - (now.getDate() < 13 ? 1 : 0);
+  const [y, m] = (RECORDED_MONTHS[0] ?? "2026-01").split("-").map(Number);
+  return index - (y * 12 + (m - 1));
+})();
+
+function moveMonths(value: string, by: number): string {
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value);
+  if (!match) return value;
+  const index = Number(match[1]) * 12 + Number(match[2]) - 1 + by;
+  const y = Math.floor(index / 12);
+  const m = (index % 12) + 1;
+  const ym = `${y}-${String(m).padStart(2, "0")}`;
+  if (!match[3]) return ym;
+  const lastDay = new Date(y, m, 0).getDate();
+  return `${ym}-${String(Math.min(Number(match[3]), lastDay)).padStart(2, "0")}`;
+}
+
+/** Every date-shaped string in a result, moved onto the visitor's calendar. */
+function shiftDates<T>(value: T): T {
+  if (typeof value === "string") return moveMonths(value, SHIFT) as T;
+  if (Array.isArray(value)) return value.map(shiftDates) as T;
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shiftDates(v)])) as T;
+  return value;
+}
+
+/** The demo's statement months on the visitor's calendar, newest first. */
+export const DEMO_MONTHS = RECORDED_MONTHS.map((m) => moveMonths(m, SHIFT));
+
+/**
+ * The demo shows a tidy month: every earlier cycle paid, and in the newest one
+ * some bills paid and the rest due a few days from now.
+ */
+const DEMO_DUES = (() => {
+  const soon = new Date(Date.now() + 5 * 86_400_000);
+  const soonIso = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
+  const dueSoon = moveMonths(soonIso, -SHIFT);
+  return RECORDED_DUES.map((d) => {
+    if (!d.statementDate.startsWith(RECORDED_MONTHS[0])) return { ...d, settled: true };
+    return d.settled ? d : { ...d, day: d.day > dueSoon ? d.day : dueSoon };
+  });
+})();
 
 /**
  * Which statement month a demo charge belongs to. The demo has no statement
@@ -30,6 +80,14 @@ function demoStatementMonth(txn: { card: number; date: string }): string | null 
 }
 
 export function demoAnalytics(range: Range, cardIndex: number | null, month?: string | null): Analytics & Timeline {
+  const result = shiftDates(recordedAnalytics(range, cardIndex, month ? moveMonths(month, -SHIFT) : month));
+  // A bill is never settled on a day that has not happened yet.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  result.dues = result.dues.map((d) => (d.paid_at && d.paid_at > todayIso ? { ...d, paid_at: todayIso } : d));
+  return result;
+}
+
+function recordedAnalytics(range: Range, cardIndex: number | null, month?: string | null): Analytics & Timeline {
   const start = month ? null : rangeStart(range);
   const rows = DEMO_TXNS.filter(
     (t) =>
@@ -133,6 +191,7 @@ export function demoAnalytics(range: Range, cardIndex: number | null, month?: st
       txns: rows.length,
       spend_txns: debits.length,
       credit_txns: credits.length,
+      payment_txns: credits.filter((t) => isPayment(t.desc)).length,
     },
     byMonth: run(runByMonth),
     byStatementMonth: run(runByStatementMonth),

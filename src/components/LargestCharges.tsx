@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import CategoryIcon from "@/components/CategoryIcon";
 import BankBadge from "./BankBadge";
 import { inr } from "@/lib/format";
 import { categoryColor, useChartTokens } from "@/lib/chartTokens";
@@ -32,7 +33,7 @@ export default function LargestCharges({ rows, billed, allTime = false }: { rows
               <span className="big-main">
                 <span className="big-desc">{r.description}</span>
                 <span className="big-meta">
-                  <span className="big-dot" style={{ background: categoryColor(r.category, tokens) }} aria-hidden />
+                  <CategoryIcon category={r.category} size={12} className="big-cat-icon" style={{ color: categoryColor(r.category, tokens) }} />
                   {r.category}
                   <span className="text-muted"> · {r.txn_date}</span>
                   {r.is_fee === 1 && <span className="big-flag is-fee">fee</span>}

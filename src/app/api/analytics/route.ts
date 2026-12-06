@@ -82,7 +82,8 @@ export async function GET(req: NextRequest) {
          COALESCE(SUM(CASE WHEN type='debit' AND is_fee=1 THEN amount END), 0) AS fees,
          COUNT(*)::int AS txns,
          COUNT(*) FILTER (WHERE type='debit')::int AS spend_txns,
-         COUNT(*) FILTER (WHERE type='credit')::int AS credit_txns
+         COUNT(*) FILTER (WHERE type='credit')::int AS credit_txns,
+         COUNT(*) FILTER (WHERE type='credit' AND category = 'Payments')::int AS payment_txns
        FROM transactions ${W}`,
       args
     ),

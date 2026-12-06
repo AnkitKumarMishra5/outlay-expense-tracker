@@ -1,6 +1,7 @@
 "use client";
 
 import { play } from "@/lib/sound";
+import { LogOut, Timer } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const HEARTBEAT_THROTTLE_MS = 60_000;
@@ -52,7 +53,8 @@ export default function SessionTimer() {
       lastBeat.current = now;
       fetch("/api/auth/session", { method: "POST" }).catch(() => {});
     };
-    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    // Moving the pointer counts too: reading a chart by hovering it is activity.
+    const events = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"];
     events.forEach((e) => window.addEventListener(e, beat, { passive: true }));
     return () => events.forEach((e) => window.removeEventListener(e, beat));
   }, []);
@@ -72,10 +74,7 @@ export default function SessionTimer() {
           warning ? "pulse-soft border-warn/40 bg-warn/10 text-warn" : "border-line text-ink2"
         }`}
       >
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-          <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M8 4.5V8l2.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <Timer size={12} strokeWidth={1.9} aria-hidden />
         {minutes}:{String(seconds).padStart(2, "0")}
       </span>
       <button
@@ -83,15 +82,7 @@ export default function SessionTimer() {
         title="Sign out"
         className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs text-ink2 transition-colors hover:border-muted hover:text-ink"
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path
-            d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path d="M10 8l-4 4 4 4M6 12h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <LogOut size={13} strokeWidth={1.9} aria-hidden />
         <span className="hidden xs:inline sm:inline">Sign out</span>
       </button>
     </div>

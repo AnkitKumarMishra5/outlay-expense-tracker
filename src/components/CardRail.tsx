@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import SectionTitle from "@/components/SectionTitle";
+import { WalletCards } from "lucide-react";
 import { LayoutGroup, motion } from "motion/react";
 import BankBadge from "./BankBadge";
 import CreditCard from "./CreditCard";
@@ -318,9 +320,9 @@ export default function CardRail({
         />
       )}
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-medium text-ink2">
+        <SectionTitle icon={WalletCards}>
           Cards <span className="text-muted">· {cards.length}</span>
-        </h2>
+        </SectionTitle>
         {active && (
           <span className="flex items-center gap-1">
             <button onClick={showAll} className="rounded-md px-2 py-1 text-xs text-accent hover:bg-accent/10">

@@ -1,6 +1,7 @@
 "use client";
 
 import { play } from "@/lib/sound";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 type Mode = "light" | "dark" | "system";
@@ -52,19 +53,11 @@ export default function ThemeToggle() {
       className="rounded-lg border border-line p-1.5 text-ink2 transition-transform duration-300 hover:border-muted hover:text-ink hover:rotate-[18deg] active:rotate-[-14deg]"
     >
       {mode === "light" ? (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.8" />
-          <path d="M12 2.5v2.2M12 19.3v2.2M21.5 12h-2.2M4.7 12H2.5M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6M18.7 18.7l-1.6-1.6M6.9 6.9L5.3 5.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
+        <Sun size={15} strokeWidth={1.8} aria-hidden />
       ) : mode === "dark" ? (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-        </svg>
+        <Moon size={15} strokeWidth={1.8} aria-hidden />
       ) : (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <rect x="2.6" y="4.4" width="18.8" height="13" rx="2.2" stroke="currentColor" strokeWidth="1.8" />
-          <path d="M8.5 20.6h7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
+        <Monitor size={15} strokeWidth={1.8} aria-hidden />
       )}
     </button>
   );

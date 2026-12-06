@@ -3,6 +3,7 @@
 import { play } from "@/lib/sound";
 import { CREDIT_CATEGORIES, SPEND_CATEGORIES } from "@/lib/categories";
 import { categoryColor, useChartTokens } from "@/lib/chartTokens";
+import CategoryIcon from "./CategoryIcon";
 
 export default function CategorySelect({
   value,
@@ -27,7 +28,7 @@ export default function CategorySelect({
 
   return (
     <span className={`cat-select ${flash ? "cat-flash" : ""}`} style={{ "--cat": color } as React.CSSProperties}>
-      <span className="cat-dot" aria-hidden />
+      <CategoryIcon category={shown} size={13} className="cat-icon" />
       <select
         value={shown}
         disabled={disabled}

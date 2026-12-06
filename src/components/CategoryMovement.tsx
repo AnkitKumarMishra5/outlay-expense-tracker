@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import CategoryIcon from "@/components/CategoryIcon";
 import { inr, monthLabel } from "@/lib/format";
 import { categoryColor, useChartTokens } from "@/lib/chartTokens";
 
@@ -96,7 +97,12 @@ export default function CategoryMovement({ data, months: run }: { data: Category
         return (
           <li key={r.category} className="cat-row">
             <span className="cat-row-name">
-              <span className="cat-row-dot" style={{ background: color }} aria-hidden />
+              <span
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-md"
+                style={{ color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+              >
+                <CategoryIcon category={r.category} size={13} />
+              </span>
               <span className="truncate text-ink">{r.category}</span>
             </span>
             <span

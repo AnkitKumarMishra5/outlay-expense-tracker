@@ -9,13 +9,14 @@ import ThemeToggle from "./ThemeToggle";
 import SoundToggle from "./SoundToggle";
 import AboutDialog from "./AboutDialog";
 import { APP_BYLINE, APP_NAME } from "@/lib/developer";
+import { ArrowLeftRight, FileText, LayoutDashboard, Menu, Settings, Upload, X } from "lucide-react";
 
 const LINKS = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/upload", label: "Upload" },
-  { href: "/transactions", label: "Transactions" },
-  { href: "/statements", label: "Statements" },
-  { href: "/settings", label: "Settings" },
+  { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { href: "/upload", label: "Upload", Icon: Upload },
+  { href: "/transactions", label: "Transactions", Icon: ArrowLeftRight },
+  { href: "/statements", label: "Statements", Icon: FileText },
+  { href: "/settings", label: "Settings", Icon: Settings },
 ];
 
 export default function Nav() {
@@ -86,10 +87,11 @@ export default function Nav() {
               key={l.href}
               href={l.href}
               data-href={l.href}
-              className={`relative z-10 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors sm:px-3 ${
+              className={`relative z-10 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition-colors sm:px-3 ${
                 l.href === activeHref ? "text-ink" : "text-ink2 hover:text-ink"
               }`}
             >
+              <l.Icon size={15} strokeWidth={1.8} className={`hidden lg:block ${l.href === activeHref ? "text-accent" : ""}`} aria-hidden />
               {l.label}
             </Link>
           ))}
@@ -106,13 +108,7 @@ export default function Nav() {
             aria-label={open ? "Close menu" : "Open menu"}
             className="rounded-lg border border-line p-1.5 text-ink2 transition-colors hover:border-muted hover:text-ink sm:hidden"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-              {open ? (
-                <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-              ) : (
-                <path d="M3.6 7h16.8M3.6 12h16.8M3.6 17h16.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-              )}
-            </svg>
+            {open ? <X size={15} strokeWidth={1.9} aria-hidden /> : <Menu size={15} strokeWidth={1.9} aria-hidden />}
           </button>
         </div>
       </div>
@@ -125,10 +121,11 @@ export default function Nav() {
               href={l.href}
               onClick={() => setOpen(false)}
               aria-current={l.href === activeHref ? "page" : undefined}
-              className={`rounded-lg px-3 py-2.5 text-sm transition-colors ${
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors ${
                 l.href === activeHref ? "bg-surface2 text-ink" : "text-ink2 hover:bg-surface2/60 hover:text-ink"
               }`}
             >
+              <l.Icon size={16} strokeWidth={1.8} className={l.href === activeHref ? "text-accent" : "text-muted"} aria-hidden />
               {l.label}
             </Link>
           ))}

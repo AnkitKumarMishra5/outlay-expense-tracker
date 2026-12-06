@@ -9,7 +9,8 @@ import { CATEGORIES } from "@/lib/categories";
 import CategorySelect from "@/components/CategorySelect";
 import AiSweep from "@/components/AiSweep";
 import BillCheck from "@/components/BillCheck";
-import { inr, printedInr, wholeRupees } from "@/lib/format";
+import { CalendarDays, X } from "lucide-react";
+import { inr, wholeRupees } from "@/lib/format";
 import MonthPicker from "@/components/MonthPicker";
 import { CardRow } from "@/lib/types";
 import { getJson } from "@/lib/api";
@@ -64,7 +65,7 @@ export default function TransactionsPage() {
   const [cards, setCards] = useState<CardRow[]>([]);
   const [statements, setStatements] = useState<StatementRow[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
-  const [summary, setSummary] = useState({ total: 0, debits: 0, credits: 0, payments: 0 });
+  const [summary, setSummary] = useState({ total: 0, debits: 0, credits: 0, payments: 0, spendCount: 0, paymentCount: 0 });
   /** Which filters the summary above was counted for, so a stale one is never compared. */
   const [summaryFor, setSummaryFor] = useState<string | null>(null);
   const [statementsLoaded, setStatementsLoaded] = useState(false);
@@ -85,6 +86,8 @@ export default function TransactionsPage() {
   const [month, setMonth] = useState<string | null | undefined>(undefined);
   const [months, setMonths] = useState<string[]>([]);
   const [order, setOrder] = useState<"desc" | "asc">("desc");
+  /** One charge date, when arriving from a date on the dashboard. */
+  const [day, setDay] = useState("");
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -105,10 +108,19 @@ export default function TransactionsPage() {
     );
     // A month means the statement month everywhere, and the page opens on the
     // latest one rather than on the whole history.
+    // A link from the dashboard can open the page on one date's charges.
+    const link = new URLSearchParams(window.location.search);
     getJson<{ months: string[] }>("/api/transactions?limit=1", onExpired).then((d) => {
       const list = d?.months ?? [];
       setMonths(list);
-      setMonth(list[0] ?? null);
+      const wanted = link.get("month");
+      setMonth(wanted && list.includes(wanted) ? wanted : list[0] ?? null);
+      const linkedDay = link.get("day");
+      if (linkedDay && /^\d{4}-\d{2}-\d{2}$/.test(linkedDay)) {
+        setDay(linkedDay);
+        setType("debit");
+        setCardId(link.get("cardId") ?? "");
+      }
     });
   }, [onExpired]);
 
@@ -122,9 +134,13 @@ export default function TransactionsPage() {
     if (offset) p.set("offset", String(offset));
     if (month) p.set("month", month);
     if (order === "asc") p.set("sort", "asc");
+    if (day) {
+      p.set("from", day);
+      p.set("to", day);
+    }
     return p.toString();
-  }, [cardId, statementId, category, type, search, offset, month, order]);
-  const filterKey = `${cardId}|${statementId}|${category}|${type}|${search}|${month}`;
+  }, [cardId, statementId, category, type, search, offset, month, order, day]);
+  const filterKey = `${cardId}|${statementId}|${category}|${type}|${search}|${month}|${day}`;
 
   const load = useCallback(() => {
     if (month === undefined) return;
@@ -136,12 +152,21 @@ export default function TransactionsPage() {
       debits: number;
       credits: number;
       payments: number;
+      spendCount?: number;
+      paymentCount?: number;
     }>(`/api/transactions?${query}`, onExpired).then((d) => {
       setLoading(false);
       if (!d) return;
       setRows((prev) => (d.offset > 0 ? [...prev, ...d.transactions] : d.transactions));
       setMore(d.more);
-      setSummary({ total: d.total, debits: d.debits, credits: d.credits, payments: d.payments ?? 0 });
+      setSummary({
+        total: d.total,
+        debits: d.debits,
+        credits: d.credits,
+        payments: d.payments ?? 0,
+        spendCount: d.spendCount ?? 0,
+        paymentCount: d.paymentCount ?? 0,
+      });
       setSummaryFor(filterKey);
     });
   }, [query, onExpired, month, filterKey]);
@@ -159,7 +184,7 @@ export default function TransactionsPage() {
   const reconcile =
     statementsLoaded &&
     summaryFor === filterKey &&
-    !category && !type && !search && month && inView.length > 0 && inView.every((s) => s.total_due != null)
+    !category && !type && !search && !day && month && inView.length > 0 && inView.every((s) => s.total_due != null)
       ? (() => {
           const printed = inView.reduce((a, s) => a + Number(s.total_due), 0);
           const refunds = summary.credits - summary.payments;
@@ -192,7 +217,7 @@ export default function TransactionsPage() {
             slack,
             rounders,
             roundingGap,
-            printedText: inView.length === 1 ? printedInr(printed) : inr(printed, 2),
+            printedText: inr(printed),
             single: inView.length === 1,
           };
         })()
@@ -216,13 +241,14 @@ export default function TransactionsPage() {
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, category: next } : r)));
   }
 
-  const filtered = Boolean(cardId || statementId || category || type || search) || (month !== undefined && month !== latest);
+  const filtered = Boolean(cardId || statementId || category || type || search || day) || (month !== undefined && month !== latest);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Transactions</h1>
-        <p className="text-sm text-ink2">
+        {/* The strip below gives the same figures whenever it is showing. */}
+        <p className={`text-sm text-ink2 ${reconcile ? "hidden" : ""}`}>
           <span className="tabular">{summary.total}</span> row{summary.total === 1 ? "" : "s"}
           {type !== "credit" && (
             <>
@@ -256,7 +282,14 @@ export default function TransactionsPage() {
           </Link>
         </span>
       </div>
-      {reconcile && <BillCheck r={reconcile} spends={summary.debits} payments={summary.payments} />}
+      {reconcile && (
+        <BillCheck
+          r={reconcile}
+          spends={summary.debits}
+          payments={summary.payments}
+          counts={{ total: summary.total, spends: summary.spendCount, payments: summary.paymentCount }}
+        />
+      )}
 
       <div className="card space-y-4 p-4 sm:p-5">
         {/* Which statement month, and which side of the ledger. The rest narrows within it. */}
@@ -287,6 +320,24 @@ export default function TransactionsPage() {
               </button>
             ))}
           </div>
+          {day && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 py-1 pl-2.5 pr-1 text-xs text-ink">
+              <CalendarDays size={13} className="text-accent" aria-hidden />
+              Charged on {new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+              <button
+                type="button"
+                onClick={() => {
+                  setDay("");
+                  setType("");
+                  setOffset(0);
+                }}
+                aria-label="Show every date"
+                className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-accent/15 hover:text-ink"
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </span>
+          )}
           {filtered && (
             <button
               type="button"
@@ -296,6 +347,7 @@ export default function TransactionsPage() {
                 setCategory("");
                 setType("");
                 setQ("");
+                setDay("");
                 setMonth(latest);
                 setOffset(0);
               }}
