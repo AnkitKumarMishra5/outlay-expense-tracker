@@ -263,7 +263,7 @@ The app returns 503 on every route until all three are present, so a half-config
 | Charts | Recharts |
 | Motion | Motion (motion.dev) for spring physics and layout animation, plus CSS keyframes. A card under a reading beam while the model works; the card lands and the balance runs down to nothing when a bill clears |
 | Sound | Sixteen cues synthesised with the Web Audio API, no audio files: a bell chord on settle, a riffle when the deck reorders, friction when a card slides, a scan sweep around AI review. Levels were set by rendering each cue offline and measuring, so they land between -5 and -12 dBFS through a limiter. One toggle in the nav |
-| AI | Google Gemini `gemini-2.5-flash` (free tier) for category review only, optional, capped at two runs per card per month |
+| AI | Google Gemini `gemini-3.5-flash-lite` (free tier) for category review only, optional, capped at two runs per card per month |
 | Hosting | Vercel and Neon, both free tier |
 
 No analytics, no telemetry, no third-party fonts or scripts. With `GEMINI_API_KEY` unset the app makes zero outbound requests.

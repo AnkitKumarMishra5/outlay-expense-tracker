@@ -113,7 +113,7 @@ export async function reviewStatements(userId: string, statementIds: string[]): 
       status: 502,
       error:
         outcome.status === "unreachable"
-          ? `The AI service could not be reached, so your categories are unchanged. This did not use up a review.${outcome.reason ? ` ${outcome.reason}` : ""}`
+          ? "The AI service could not be reached, so your categories are unchanged. This did not use up a review."
           : "The AI answered in a way Outlay could not read, so your categories are unchanged. This did not use up a review.",
       statements,
       cards,

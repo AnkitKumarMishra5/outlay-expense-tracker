@@ -24,7 +24,7 @@ const CHUNK = 400;
 
 export type AiOutcome =
   | { status: "ok"; categories: Map<string, string> }
-  | { status: "unreachable"; reason?: string }
+  | { status: "unreachable" }
   /** The model answered but the answer could not be read. */
   | { status: "unusable" };
 
@@ -32,10 +32,10 @@ async function callModel(
   key: string,
   payload: { i: number; d: string }[],
   system: string
-): Promise<unknown[] | { unreachable: string } | "unusable"> {
+): Promise<unknown[] | "unreachable" | "unusable"> {
   let res: Response;
   try {
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -51,9 +51,8 @@ async function callModel(
       signal: AbortSignal.timeout(45_000),
     });
   } catch (err) {
-    const timedOut = (err as { name?: string })?.name === "TimeoutError";
     console.error("[ai] Gemini request failed:", err);
-    return { unreachable: timedOut ? "Gemini took longer than 45 seconds to answer." : "Gemini could not be reached from the server." };
+    return "unreachable";
   }
   if (!res.ok) {
     let message = "";
@@ -61,7 +60,7 @@ async function callModel(
       message = String((await res.json())?.error?.message ?? "");
     } catch {}
     console.error(`[ai] Gemini answered ${res.status}: ${message}`);
-    return { unreachable: `Gemini answered ${res.status}${message ? `: ${message.slice(0, 200)}` : "."}` };
+    return "unreachable";
   }
   try {
     const data = await res.json();
@@ -84,7 +83,10 @@ export async function aiCategorize(
   rules: CategoryRule[] = []
 ): Promise<AiOutcome> {
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return { status: "unreachable", reason: "GEMINI_API_KEY is not set on the server. Add it in Vercel and redeploy." };
+  if (!key) {
+    console.error("[ai] GEMINI_API_KEY is not set");
+    return { status: "unreachable" };
+  }
   if (rows.length === 0) return { status: "unreachable" };
   const out = new Map<string, string>();
   const spendRules = rules.filter((r) => (SPEND_CATEGORIES as readonly string[]).includes(r.category));
@@ -102,8 +104,7 @@ export async function aiCategorize(
     const slice = open.slice(start, start + CHUNK);
     const payload = slice.map((r, i) => ({ i, d: redact(r.description).slice(0, 120) }));
     const answer = await callModel(key, payload, CATEGORY_SYSTEM);
-    if (typeof answer === "object" && !Array.isArray(answer))
-      return start === 0 ? { status: "unreachable", reason: answer.unreachable } : { status: "unusable" };
+    if (answer === "unreachable") return start === 0 ? { status: "unreachable" } : { status: "unusable" };
     if (answer === "unusable") return { status: "unusable" };
     for (const entry of answer as { i?: number; c?: string }[]) {
       const row = slice[entry?.i ?? -1];
