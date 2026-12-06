@@ -223,3 +223,13 @@ export async function db() {
 
 export const now = () => new Date().toISOString();
 export const uid = () => crypto.randomUUID();
+
+/**
+ * What a statement brought in from the bill before it, once that bill's
+ * payments are taken off: positive is still owed, negative is credit. The
+ * opening balance is the printed one, or worked back from the printed totals
+ * when the statement did not print it. Needs the statement aliased as s.
+ */
+export const CARRIED_SQL = `COALESCE(s.previous_balance, s.total_due - s.stated_debits + s.stated_credits)
+  - COALESCE((SELECT SUM(p.amount) FROM transactions p
+               WHERE p.statement_id = s.id AND p.type = 'credit' AND p.category = 'Payments'), 0)`;

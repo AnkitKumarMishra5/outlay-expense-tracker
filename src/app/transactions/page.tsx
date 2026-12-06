@@ -41,7 +41,8 @@ interface StatementRow {
   due_date: string | null;
   statement_month: string | null;
   total_due: number | null;
-  previous_balance: number | null;
+  /** Left from the bill before, after its payments. */
+  carried: number | null;
   txn_count: number;
 }
 
@@ -149,10 +150,23 @@ export default function TransactionsPage() {
           const printed = inView.reduce((a, s) => a + Number(s.total_due), 0);
           const refunds = summary.credits - summary.payments;
           const net = summary.debits - refunds;
-          const knownPrevious = inView.every((s) => s.previous_balance != null);
-          const previous = inView.reduce((a, s) => a + Number(s.previous_balance ?? 0), 0);
-          const expected = previous - summary.payments + net;
-          return { printed, refunds, net, knownPrevious, previous, expected, off: Math.abs(expected - printed) };
+          // Each bank rounds its own bill to the rupee.
+          const slack = inView.length;
+          const carriedIn = inView
+            .filter((s) => s.carried != null && Math.abs(Number(s.carried)) >= 1)
+            .map((s) => ({ id: s.id, label: s.card_label, amount: Number(s.carried) }));
+          const carried = carriedIn.reduce((a, c) => a + c.amount, 0);
+          return {
+            printed,
+            refunds,
+            net,
+            matchesAlone: Math.abs(net - printed) < slack,
+            carriedIn,
+            carried,
+            withCarried: net + carried,
+            off: Math.abs(net + carried - printed),
+            slack,
+          };
         })()
       : null;
 
@@ -215,28 +229,36 @@ export default function TransactionsPage() {
         </span>
       </div>
       {reconcile && (
-        <p className="-mt-2 text-sm text-ink2">
-          Statement due <span className="tabular font-medium text-ink">{inr(reconcile.printed, 2)}</span>
-          <span className="text-muted"> · </span>
-          spends <span className="tabular">{inr(summary.debits, 2)}</span> − refunds &amp; cashbacks{" "}
-          <span className="tabular">{inr(reconcile.refunds, 2)}</span> ={" "}
-          <span className="tabular font-medium text-ink">{inr(reconcile.net, 2)}</span>
-          {reconcile.knownPrevious ? (
-            <>
-              <span className="text-muted"> · </span>
-              previous balance <span className="tabular">{inr(reconcile.previous, 2)}</span> − payments{" "}
-              <span className="tabular">{inr(summary.payments, 2)}</span> + {inr(reconcile.net, 2)} ={" "}
-              <span className="tabular font-medium text-ink">{inr(reconcile.expected, 2)}</span>{" "}
-              {reconcile.off < 1 ? (
-                <span className="text-good">✓ matches</span>
-              ) : (
-                <span className="text-bad">✗ off by {inr(reconcile.off, 2)}</span>
-              )}
-            </>
-          ) : (
-            <span className="text-muted"> · no previous balance printed, so the match cannot be checked</span>
-          )}
-        </p>
+        <div className="-mt-2 space-y-0.5 text-sm text-ink2">
+          <p>
+            Statement due <span className="tabular font-medium text-ink">{inr(reconcile.printed, 2)}</span>
+            <span className="text-muted"> · </span>
+            spends <span className="tabular">{inr(summary.debits, 2)}</span> − refunds &amp; cashbacks{" "}
+            <span className="tabular">{inr(reconcile.refunds, 2)}</span> ={" "}
+            <span className="tabular font-medium text-ink">{inr(reconcile.net, 2)}</span>{" "}
+            {reconcile.matchesAlone && <span className="text-good">✓ matches</span>}
+          </p>
+          <p className="text-muted">
+            Payments <span className="tabular text-ink2">{inr(summary.payments, 2)}</span> went to earlier bills, so they are not counted above.
+            {!reconcile.matchesAlone && (
+              <>
+                {" "}
+                {reconcile.carried >= 0 ? "Left unpaid" : "In credit"} from last bill{" "}
+                <span className="tabular text-ink2">{inr(Math.abs(reconcile.carried), 2)}</span>
+                {reconcile.carriedIn.length > 0 && (
+                  <> ({reconcile.carriedIn.map((c) => `${c.label} ${inr(c.amount, 2)}`).join(", ")})</>
+                )}
+                : {inr(reconcile.net, 2)} {reconcile.carried >= 0 ? "+" : "−"} {inr(Math.abs(reconcile.carried), 2)} ={" "}
+                <span className="tabular font-medium text-ink">{inr(reconcile.withCarried, 2)}</span>{" "}
+                {reconcile.off < reconcile.slack ? (
+                  <span className="text-good">✓ matches</span>
+                ) : (
+                  <span className="text-bad">✗ off by {inr(reconcile.off, 2)}</span>
+                )}
+              </>
+            )}
+          </p>
+        </div>
       )}
 
       <div className="card space-y-4 p-4 sm:p-5">

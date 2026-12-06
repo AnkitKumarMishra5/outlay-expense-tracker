@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { CARRIED_SQL, db } from "@/lib/db";
 import { Range, monthWindow, rangeStart, shiftMonth } from "@/lib/format";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { decryptOrNull } from "@/lib/crypto";
@@ -126,7 +126,7 @@ export async function GET(req: NextRequest) {
     ),
     c.execute(
       `SELECT s.id, s.card_id, s.due_date AS day, s.statement_date, s.statement_month, COALESCE(s.total_due, s.total_debits) AS amount, s.min_due AS min_due, s.paid_at,
-         s.total_debits, s.txn_count,
+         s.total_debits, s.txn_count, ${CARRIED_SQL} AS carried,
          (s.paid_at IS NOT NULL OR COALESCE(s.total_due, s.total_debits, 0) <= 0) AS settled,
          cards.card_label, cards.bank_id, cards.last4_enc
        FROM statements s JOIN cards ON cards.id = s.card_id
