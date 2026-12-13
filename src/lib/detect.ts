@@ -84,6 +84,7 @@ const BRANDS = new Set([
   "Shoppers Stop", "Shoppers Stop Black", "Marriott Bonvoy", "Adani One", "Reliance", "Scapia",
   "Scapia Federal", "Google Pay Flex", "Etihad Guest", "Titan", "Apollo", "PVR INOX", "Eternal",
   "Manchester United", "6E Rewards", "6E Rewards XL", "LIC Select", "LIC Classic",
+  "PhonePe Ultimo", "PhonePe Uno", "Imperio", "ShopRite", "Uni NX Wave", "OneCard",
 ]);
 
 const PRODUCT_NOISE =

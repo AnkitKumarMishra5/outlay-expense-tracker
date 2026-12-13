@@ -26,6 +26,13 @@ export const metadata: Metadata = {
   title: { default: `${APP_NAME} by ${DEVELOPER.name}`, template: `%s · ${APP_NAME}` },
   description,
   applicationName: APP_NAME,
+  icons: {
+    icon: [
+      { url: "/brand/favicon-light-48.png", sizes: "48x48", type: "image/png", media: "(prefers-color-scheme: light)" },
+      { url: "/brand/favicon-dark-48.png", sizes: "48x48", type: "image/png", media: "(prefers-color-scheme: dark)" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   authors: [{ name: DEVELOPER.name, url: DEVELOPER.site }],
   creator: DEVELOPER.name,
   publisher: DEVELOPER.name,

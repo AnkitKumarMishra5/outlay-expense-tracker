@@ -44,11 +44,28 @@ const ITEMS = [
       </svg>
     ),
   },
+  {
+    title: "The category that crept up",
+    body: "Each category against its own last six months, so the one quietly growing stands out before it becomes a habit.",
+    art: (
+      <svg viewBox="0 0 120 84" fill="none" aria-hidden className="illus">
+        <path d="M18 70h84" className="illus-line" />
+        <rect x="22" y="54" width="9" height="16" rx="2.5" className="illus-bar" />
+        <rect x="35" y="50" width="9" height="20" rx="2.5" className="illus-bar illus-bar-4" />
+        <rect x="48" y="52" width="9" height="18" rx="2.5" className="illus-bar" />
+        <rect x="61" y="46" width="9" height="24" rx="2.5" className="illus-bar illus-bar-2" />
+        <rect x="74" y="40" width="9" height="30" rx="2.5" className="illus-bar illus-bar-2" />
+        <rect x="87" y="26" width="9" height="44" rx="2.5" className="illus-bar illus-bar-up" />
+        <path d="M26 46l18-6 13 3 13-8 13-5 13-13" className="illus-trend" />
+        <path d="M89 14h7v7" className="illus-trend illus-trend-head" />
+      </svg>
+    ),
+  },
 ];
 
 export default function FindingIllustrations() {
   return (
-    <ul className="mt-9 grid grid-cols-1 gap-4 text-left sm:grid-cols-3">
+    <ul className="mt-9 grid grid-cols-1 gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
       {ITEMS.map((item, i) => (
         <li
           key={item.title}
