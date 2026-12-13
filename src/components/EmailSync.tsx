@@ -68,21 +68,43 @@ function nextCheck(): string {
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
+/** Copies with the Clipboard API, falling back to a hidden text box where that API is blocked. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.appendChild(box);
+    box.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {}
+    box.remove();
+    return ok;
+  }
+}
+
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   return (
     <button
       type="button"
       onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1600);
+        void copyText(text).then((ok) => {
+          setCopied(ok);
+          setTimeout(() => setCopied(null), 1800);
         });
       }}
       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs text-ink2 hover:border-accent/60 hover:text-ink"
     >
       {copied ? <Check size={13} className="text-good" aria-hidden /> : <Copy size={13} aria-hidden />}
-      {copied ? "Copied" : label}
+      {copied ? "Copied" : copied === false ? "Select and copy" : label}
     </button>
   );
 }
@@ -91,7 +113,7 @@ function Snippet({ text }: { text: string }) {
   return (
     <div className="mt-1.5 flex">
       <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-surface2 py-1 pl-2.5 pr-1">
-        <code className="min-w-0 break-all font-mono text-[11.5px] leading-relaxed text-ink">{text}</code>
+        <code className="min-w-0 select-all break-all font-mono text-[11.5px] leading-relaxed text-ink">{text}</code>
         <CopyButton text={text} />
       </div>
     </div>
@@ -666,7 +688,7 @@ export default function EmailSync({
                   <span>Code.gs</span>
                   <CopyButton text={script} label="Copy script" />
                 </div>
-                <pre className="max-h-40 overflow-auto p-2.5 font-mono text-[11px] leading-relaxed text-ink">{script}</pre>
+                <pre className="max-h-40 select-all overflow-auto p-2.5 font-mono text-[11px] leading-relaxed text-ink">{script}</pre>
               </div>
             ) : (
               <span className="mt-1 block text-muted">Create a token first. It is filled in for you.</span>
