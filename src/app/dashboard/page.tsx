@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 import CreditCard from "@/components/CreditCard";
 import DashboardView from "@/components/DashboardView";
 import DashboardSkeleton from "@/components/DashboardSkeleton";
@@ -201,10 +202,14 @@ export default function Dashboard() {
       empty={
         nothingYet ? (
           <div className="card flex flex-col items-center gap-3 p-14 text-center">
-            {shownCard && (
+            {shownCard ? (
               <div className="float mb-2 w-52">
                 <CreditCard bankId={shownCard.bank_id} label={shownCard.card_label} last4={shownCard.last4} size="sm" />
               </div>
+            ) : (
+              <span className="float mb-2 rounded-2xl shadow-lg shadow-accent/25">
+                <Logo size={64} />
+              </span>
             )}
             <p className="text-lg font-medium">
               {empty ? "No statements yet" : cardId ? "No spend on this card in this period" : "No spend in this period"}

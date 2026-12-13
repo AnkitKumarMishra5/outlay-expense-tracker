@@ -365,7 +365,7 @@ button[aria-busy="true"]:disabled {
   .reveal.in { opacity: 1; transform: none; }
   .toast-in { animation: toast-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .toast-out { animation: toast-out 0.28s ease-in both; }
-  .logo-tick { stroke-dasharray: 34; stroke-dashoffset: 34; animation: draw-logo 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards; }
+  .logo-tick { stroke-dasharray: 19; stroke-dashoffset: 19; animation: draw-logo 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards; }
   
   .ring-draw { animation: ring-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .row-hover { transition: transform 0.18s ease, background-color 0.18s ease; }

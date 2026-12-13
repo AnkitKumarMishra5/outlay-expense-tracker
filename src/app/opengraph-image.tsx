@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const size = { width: 1200, height: 630 };
@@ -5,7 +7,8 @@ export const contentType = "image/png";
 export const alt =
   "Outlay by Ankit Kumar Mishra. Every card you hold, reconciled every month. Expense tracker and validator for Indian credit card statements";
 
-export default function OpengraphImage() {
+export default async function OpengraphImage() {
+  const mark = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/mark-144.png"))).toString("base64")}`;
   return new ImageResponse(
     (
       <div
@@ -22,13 +25,7 @@ export default function OpengraphImage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <svg width="72" height="72" viewBox="0 0 40 40">
-            <rect width="40" height="40" rx="11" fill="#2f6fdc" />
-            <rect x="9.5" y="21" width="4.4" height="9.5" rx="2.2" fill="#ffffff" opacity="0.55" />
-            <rect x="17.8" y="16.5" width="4.4" height="14" rx="2.2" fill="#ffffff" opacity="0.8" />
-            <rect x="26.1" y="24" width="4.4" height="6.5" rx="2.2" fill="#ffffff" opacity="0.4" />
-            <path d="M10 15.4l5.6 5.4L30.6 8.6" fill="none" stroke="#ffffff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <img src={mark} width={72} height={72} alt="" />
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: -1 }}>Outlay</div>
             <div style={{ fontSize: 19, color: "#7f8fa5", letterSpacing: 2, textTransform: "uppercase" }}>

@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { APP_NAME, DEVELOPER } from "@/lib/developer";
 
-export const metadata: Metadata = { title: "Terms" };
+export const metadata: Metadata = {
+  title: "Terms",
+  description: "The terms for using Outlay, a free and open-source tracker for Indian credit card statements.",
+  alternates: { canonical: "/terms" },
+};
 
 const SECTIONS = [
   {

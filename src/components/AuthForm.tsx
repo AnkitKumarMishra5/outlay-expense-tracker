@@ -51,10 +51,13 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col justify-center">
+      {/* The one place the mark is shown large: seen at every sign-in, so it is the one people remember. */}
+      <div className="rise mb-6 flex justify-center">
+        <span className="float rounded-[28px] shadow-2xl shadow-accent/30">
+          <Logo size={104} animate />
+        </span>
+      </div>
       <div key={shake} className={`card p-6 ${shake ? "shake" : "rise"}`}>
-        <div className="mb-4">
-          <Logo size={44} />
-        </div>
         <h1 className="text-lg font-semibold tracking-tight">
           {isRegister ? "Create your account" : "Welcome back"}
         </h1>

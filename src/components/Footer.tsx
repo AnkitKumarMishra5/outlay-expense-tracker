@@ -34,7 +34,11 @@ export default function Footer() {
               style={{ height: 76, width: 76 }}
             />
             <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold">{DEVELOPER.name}</p>
+              <p className="text-base font-semibold">
+                <a href={DEVELOPER.site} target="_blank" rel="author noopener" className="hover:text-accent hover:underline">
+                  {DEVELOPER.name}
+                </a>
+              </p>
               <p className="text-sm text-accent">{DEVELOPER.role}</p>
               <blockquote className="mt-2 border-l-2 border-accent/60 pl-3 text-sm italic leading-relaxed text-ink2">
                 {DEVELOPER.quote}
@@ -48,7 +52,7 @@ export default function Footer() {
                   href={l.href}
                   aria-label={`${l.label}: ${l.detail}`}
                   target={l.href.startsWith("http") ? "_blank" : undefined}
-                  rel={l.href.startsWith("http") ? (l.key === "site" ? "noopener" : "noopener noreferrer") : undefined}
+                  rel={l.href.startsWith("http") ? (l.key === "site" ? "author noopener" : "me noopener noreferrer") : undefined}
                   className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-ink2 transition-colors hover:border-muted hover:text-ink sm:inline-flex sm:w-auto sm:py-1.5"
                 >
                   <ContactIcon name={l.key} />

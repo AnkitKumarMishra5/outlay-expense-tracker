@@ -29,9 +29,13 @@ export const metadata: Metadata = {
   creator: DEVELOPER.name,
   publisher: DEVELOPER.name,
   keywords: [
+    "Outlay",
     "expense tracker",
+    "credit card expense tracker India",
     "credit card statement parser",
-    "Indian banks",
+    "credit card statement analyser",
+    "password protected statement PDF",
+    "HDFC ICICI SBI Axis credit card statement",
     "statement validator",
     "spend analytics",
     "Ankit Kumar Mishra",
@@ -45,7 +49,13 @@ export const metadata: Metadata = {
     url: siteUrl,
   },
   twitter: { card: "summary_large_image", title: `${APP_NAME} by ${DEVELOPER.name}`, description },
-  alternates: { canonical: "/" },
+  alternates: { canonical: "/", types: { "text/plain": `${siteUrl}/llms.txt` } },
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
+      ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION }
+      : undefined,
+  },
   category: "finance",
   robots: {
     index: true,
@@ -69,6 +79,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <link rel="me" href={DEVELOPER.site} />
       </head>
       <body className={`${plexSans.variable} ${plexMono.variable} antialiased flex min-h-screen flex-col`}>
         <StructuredData />

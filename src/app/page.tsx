@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 import { DemoCardholder } from "@/lib/cardholder";
 import { SAMPLE_IDENTITY } from "@/lib/passwords";
 import DashboardView from "@/components/DashboardView";
@@ -86,6 +87,11 @@ export default function Landing() {
   return (
     <div className="space-y-16">
       <section className="pt-4 text-center">
+        <div className="rise mb-4 flex justify-center sm:mb-0" style={{ "--d": "0ms" } as React.CSSProperties}>
+          <span className="rounded-2xl shadow-lg shadow-accent/25">
+            <Logo size={56} animate />
+          </span>
+        </div>
         <h1
           className="rise mx-auto max-w-3xl text-balance text-3xl font-semibold leading-tight tracking-tight sm:mt-5 sm:text-5xl"
           style={{ "--d": "60ms" } as React.CSSProperties}
