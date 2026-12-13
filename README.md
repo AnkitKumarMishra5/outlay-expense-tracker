@@ -17,7 +17,7 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **The dashboard.** Pick a statement month and every card lines up by what it still owes, settled bills carry a stamp, and the headline figures show how the total due is made up.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="900" alt="Dashboard: twelve cards ranked by what is due this statement month with settled ones stamped, total due as spends less refunds plus anything carried over, a bills panel showing five of eight settled, how the bill built up and the category split">
+  <img src="docs/screenshots/dashboard.png" width="900" alt="Dashboard for November: eight cards ranked by what they still owe with settled ones stamped, total due as spends less refunds plus anything carried over, a bills panel with three of eight settled and four overdue, how the bill built up and the category split">
 </p>
 
 **AI that shows its work.** Saving a batch sends only merchant names to the model, never amounts or card details, and every card in the batch is scanned in turn while the categories are refined.
@@ -29,19 +29,19 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **What changed.** Each category with its last six months on its own scale, this month's spend and the move from last month.
 
 <p align="center">
-  <img src="docs/screenshots/changes.png" width="900" alt="What changed: one row per category with six months of bars, the September spend and the change from August in rupees and percent, rising in red and falling in green">
+  <img src="docs/screenshots/changes.png" width="900" alt="What changed: one row per category with six months of bars, the November spend and the change from October in rupees and percent, rising in red and falling in green">
 </p>
 
 **Over time.** Billed spend by month, the subscriptions that repeat, and where the money went month by month. Pick a category to see it on its own scale.
 
 <p align="center">
-  <img src="docs/screenshots/trends.png" width="900" alt="Over time: a spend trend by statement month, thirteen recurring subscriptions with when each is next due, and a stacked chart of spend by category for every month">
+  <img src="docs/screenshots/trends.png" width="900" alt="Over time: a spend trend by statement month, the recurring subscriptions with when each is next due, and a line per category across six months">
 </p>
 
 **The calendar.** Daily spend and every bill due on one grid. Amber is due, green is settled, and a ring marks a date that is only partly settled.
 
 <p align="center">
-  <img src="docs/screenshots/calendar.png" width="900" alt="Calendar for September: spend shaded on the dates money went out with bank tags for the cards used, a part-settled bill badge on the 30th, and the highest spend date, dates with spend and average per spend date below">
+  <img src="docs/screenshots/calendar.png" width="900" alt="Calendar for November: spend shaded on the dates money went out with bank tags for the cards used, and the highest spend date, dates with spend and average per spend date below">
 </p>
 
 **A statement, verified.** Twelve checks run before anything is saved, and the result is stored with the statement. Fees get flagged rather than buried. Every category is a dropdown, so a wrong guess takes one click to fix.
@@ -59,13 +59,19 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **Statements.** Grouped by statement month, each one stamped settled or showing what is still due.
 
 <p align="center">
-  <img src="docs/screenshots/statements.png" width="900" alt="Statement list for September: eight statements with their amounts, a settled stamp on the ones paid and a due label on the rest">
+  <img src="docs/screenshots/statements.png" width="900" alt="Statement list for November: eight statements with their amounts, a settled stamp on the ones paid and an overdue label on the rest">
 </p>
 
-**Upload.** A month of PDFs at once. Each one is unlocked, read and matched to a card before anything is written.
+**Import, by upload or by email.** Drop a month of PDFs at once, or let statements arrive by themselves from Gmail. Either way each one is unlocked, read and matched to a card, and nothing is written until you approve it. Email sync is set up as a short guided wizard, from a main or a spare Gmail account.
 
 <p align="center">
-  <img src="docs/screenshots/upload.png" width="900" alt="Upload review: five statements read and matched to their cards, each with its amount due, a due date to confirm and the option to review categories with AI after saving">
+  <img src="docs/screenshots/email-sync.png" width="720" alt="Email sync setup: a choice between the main Gmail account and a spare one, a progress bar, and the current step with copyable search and label boxes">
+</p>
+
+Once connected, the card shows when Gmail last checked in and roughly when it will check next, with the steps to run a check straight away.
+
+<p align="center">
+  <img src="docs/screenshots/email-sync-on.png" width="720" alt="Email sync is on: last checked time, the next check window, and three steps to run a check now from the script">
 </p>
 
 **Settings.** The name and date of birth that unlock statements, any password patterns you teach it, and your cards, all encrypted.
@@ -87,7 +93,7 @@ For anyone using the hosted instance. No install, nothing to run.
 3. **Create your account.** Email, a password of at least ten characters, and the invite code.
 4. **Enter your name and date of birth exactly as they appear on the statement.** These two values derive your PDF passwords and are the only reason Outlay asks for them. Both are encrypted under a key unique to your account.
 5. **Add your cards, or skip it.** Add each card by issuer, name and last four digits, or add nothing and let the first upload identify them for you.
-6. **Upload a month of statements at once.** Each PDF is unlocked, read, and matched to a card from its own text. Anything it cannot match waits for you rather than being guessed.
+6. **Upload a month of statements at once, or turn on email sync.** Each PDF is unlocked, read, and matched to a card from its own text. Anything it cannot match waits for you rather than being guessed. With email sync, a small script in your own Gmail sends new statements to the Import page twice a day.
 7. **Review, then save.** Nothing is written until you approve the batch. Read the verification panel on each statement first: a checksum mismatch means the file was only partly read.
 8. **Fix anything the parser got wrong.** Correct an amount, delete a row that was never a transaction, or change a category from the dropdown. The totals and the checks recalculate on every edit.
 9. **Mark bills settled as you pay them.** From the dashboard, the calendar, the statement list or the statement itself. A statement with nothing owed settles itself.
@@ -108,6 +114,7 @@ Sessions lock after fifteen idle minutes. Settings holds a full JSON export and 
 | **Settle** | Per-statement due, overdue and settled status, with the dashboard counting the current cycle |
 | **Analyse** | Spend by card, category and month across five ranges, plus a spend-and-dues calendar |
 | **Browse** | Every transaction across every card on one page, filtered by card, statement, category, type or text |
+| **Email sync** | A Google Apps Script in the user's own Gmail posts labelled statement PDFs twice a day; they wait encrypted for review |
 | **Export** | Full JSON export, and a wipe gated on a typed confirmation phrase |
 
 ## The pipeline, end to end
@@ -125,23 +132,48 @@ PDF (browser)
   -> Postgres
 ```
 
-The uploaded file exists only for the duration of the parse request. Nothing is written to disk, and only rows you approve are persisted.
+The uploaded file exists only for the duration of the parse request. Nothing is written to disk, and only rows you approve are persisted. Statements that arrive by email take one extra hop first, described below, and then enter this same pipeline from the review list.
+
+## Statements by email
+
+Outlay never signs in to Gmail and never asks for a Gmail password. Instead, setup generates a Google Apps Script that the user pastes into their own Gmail account, so the code that reads mail runs under Google's permission prompt, in an account the user controls.
+
+```
+Bank email -> Gmail filter adds the label Outlay/Received
+  -> Apps Script (time-based trigger, around midnight and noon)
+       search   label:outlay-received -label:outlay-processed has:attachment newer_than:60d
+       POST     /api/inbound   Bearer token, base64 PDF, subject, sender, date
+       label    Outlay/Processed, so the thread is never sent twice
+       POST     /api/inbound   {checked: true}, the "last checked" heartbeat
+  -> inbox_files row, PDF and context encrypted, status pending
+  -> Import page review list -> /api/statements/parse -> approve -> saved
+```
+
+**Two ways to set it up.** In the main account the script runs where the statements already land. In the spare account, a Gmail filter in the main account forwards only statement emails, and the script runs in an account that contains nothing else. The script needs Gmail's full mail scope either way, because Apps Script offers nothing narrower, so the spare account limits what that scope can ever reach.
+
+**The token.** `POST /api/email-import` creates a 32-byte random token with the prefix `outlaybyakm_`. It is shown once, filled into the script, and stored only as a SHA-256 hash. It can add PDFs to the review list and report a check, nothing else. Turning sync off deletes it, so the script is refused from then on.
+
+**The inbound endpoint** is public but strict, in this order: a valid token, then a 3 MB size cap (413), then the `%PDF-` magic bytes (415), then rate limits of 30 files an hour and 50 waiting (429). Each file is hashed with SHA-256 and inserted with `ON CONFLICT (user_id, sha256) DO NOTHING`, so the same statement forwarded twice, or re-sent after a relabel, is stored once. Logs carry no names, subjects or amounts.
+
+**While it waits.** The filename, the PDF bytes and the email context (subject, original sender and date, extracted from the forwarded header when a statement was forwarded by hand) are each sealed with the account's AES-256-GCM key. When a file is imported or dismissed those columns are set to NULL; only the hash survives, to skip repeats.
+
+**Freshness.** The script reports in at the end of every run, so the Import page can show when Gmail last checked and the next window. The page refreshes when the user comes back to the tab, and tells the nav only when the waiting count actually changes, so nothing else refetches for nothing.
 
 ## Fourteen candidates, one that works
 
 There is no password vault to seed. Statement passwords are derived at upload time from the cardholder name, date of birth and optional last four digits, tried in an order the issuer registry specifies.
 
-| Pattern | Candidate for Priya Nair, 15/03/1992, card 4321 | Issuers that prefer it |
+| Pattern | Candidate for Ishaan Verma, 17/04/1993, card 1920 | Issuers that prefer it |
 |---|---|---|
-| `NAME4+DDMM` | `PRIY1503` | HDFC, Axis, IDFC, IndusInd, YES, RBL |
-| `name4+ddmm` | `priy1503` | ICICI |
-| `DDMMYYYY` | `15031992` | SBI Card, HSBC |
-| `NAME4+DDMMYYYY` | `PRIY15031992` | fallback |
-| `last4+DDMM` | `43211503` | card-number schemes |
+| `NAME4+DDMM` | `ISHA1704` | HDFC, Axis, IDFC, IndusInd, YES, RBL |
+| `name4+ddmm` | `isha1704` | ICICI |
+| `DDMMYYYY` | `17041993` | SBI Card, HSBC |
+| `NAME4+DDMMYYYY` | `ISHA17041993` | fallback |
+| `last4+DDMM` | `19201704` | card-number schemes |
 
 Nine further permutations are tried after the preferred ones, deduplicated. The candidate that opens the file is encrypted and stored against that card, so subsequent months open on the first attempt. Issuers using a CRN or another scheme fall back to a single manual entry, remembered the same way.
 
-If none of the built-in combinations fits, the password you type once is decomposed against your own name, date of birth and card digits, and the resulting template is saved to your profile and tried first from then on. A statement locked with `USER1503` becomes `{SURN4U}{DD}{MM}`, so the next card at that issuer opens without being asked. Settings also has a builder that assembles the same templates from plain-English pieces with a live preview.
+If none of the built-in combinations fits, the password you type once is decomposed against your own name, date of birth and card digits, and the resulting template is saved to your profile and tried first from then on. A statement locked with `VERM1704` becomes `{SURN4U}{DD}{MM}`, so the next card at that issuer opens without being asked. Settings also has a builder that assembles the same templates from plain-English pieces with a live preview.
 
 Candidates never leave the process. They are not logged, not returned in any response, and not written anywhere in plaintext.
 
@@ -190,12 +222,16 @@ On upload, the whole batch goes to the model in **one call**, taking one review 
 | GET | `/api/transactions` | session | every row, filtered by card, statement, category, type or text |
 | PATCH, DELETE | `/api/transactions/[id]` | session | correct or remove a row, then re-run the statement checks |
 | GET | `/api/analytics` | session | aggregates by range and card |
+| GET, POST, DELETE | `/api/email-import` | session | email sync status, create the import token, turn off (optionally dismissing what is waiting) |
+| POST | `/api/inbound` | import token | the Gmail script posts a statement PDF, or a "checked" heartbeat |
+| GET | `/api/inbox` | session | statements waiting for review, with their email context |
+| GET, DELETE | `/api/inbox/[id]` | session | the decrypted PDF, or mark it imported or dismissed and wipe its contents |
 | GET | `/api/export` | session | full JSON export, secrets excluded |
 | POST | `/api/reset` | session | wipe, gated on a confirmation phrase |
 
 ## Data model
 
-Five tables. `profile` holds the encrypted name and date of birth, one row. `cards` holds issuer, label, optional last four digits and the encrypted statement password. `statements` holds the period, the printed totals, and the serialised check record. `transactions` holds date, description, amount, type, category and the fee and international flags, indexed on date and card. `ai_usage` holds one row per account, card and month, and is the whole of the model budget.
+The core tables: `profile` holds the encrypted name and date of birth, one row. `cards` holds issuer, label, optional last four digits and the encrypted statement password. `statements` holds the period, the printed totals, and the serialised check record. `transactions` holds date, description, amount, type, category and the fee and international flags, indexed on date and card. `ai_usage` holds one row per account, card and month, and is the whole of the model budget. `email_import` holds one row per account with the token hash and the last-used and last-checked times. `inbox_files` holds statements waiting from email: the encrypted filename, PDF and context, the SHA-256 hash under a unique index, and a pending, imported or dismissed status.
 
 Storage is Postgres over `pg`, one pool per process. The schema is created on first connection inside a transaction held under an advisory lock, so concurrent cold starts cannot race each other into a duplicate table. `CREATE TABLE IF NOT EXISTS` is a no-op once a table exists, so columns added later are declared separately as `ADD COLUMN IF NOT EXISTS` and applied in the same transaction. An existing database upgrades itself on the next connection without losing rows.
 

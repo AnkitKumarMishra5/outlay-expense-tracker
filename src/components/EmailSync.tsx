@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
+  PlugZap,
   Pencil,
   Search,
   ChevronRight,
@@ -31,7 +32,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { getJson } from "@/lib/api";
+import { DATA_CHANGED_EVENT, getJson } from "@/lib/api";
 import { useToast } from "@/components/Toasts";
 import { useLock } from "@/lib/useLock";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -61,9 +62,20 @@ function useStored(key: string): [string | null, (v: string | null) => void] {
   return [local === undefined ? stored : local, set];
 }
 
-/** The script checks around midnight and noon, in the Gmail account's time zone. */
+/**
+ * The script's daily triggers fire some time in the hour after midnight and noon,
+ * in the Gmail account's time zone, so the next check is a window, not a minute.
+ */
 function nextCheck(): string {
-  return new Date().getHours() < 12 ? "around 12 pm" : "around 12 am";
+  const now = new Date();
+  const next = new Date(now);
+  if (now.getHours() < 12) next.setHours(12, 0, 0, 0);
+  else {
+    next.setDate(next.getDate() + 1);
+    next.setHours(0, 0, 0, 0);
+  }
+  const day = next.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return `between 12 and 1 ${next.getHours() === 0 ? "am" : "pm"}, ${day}`;
 }
 
 const when = (iso: string) =>
@@ -260,7 +272,7 @@ function Path({ items }: { items: React.ReactNode[] }) {
       {items.map((it, i) => (
         <span key={i} className="inline-flex items-center gap-1">
           {i > 0 && <ChevronRight size={12} className="text-muted" aria-hidden />}
-          <span className="rounded-md bg-surface2 px-1.5 py-0.5 text-[11.5px] text-ink">{it}</span>
+          <span className="rounded-md bg-surface2 px-1.5 py-px text-[11.5px] leading-[18px] text-ink">{it}</span>
         </span>
       ))}
     </span>
@@ -271,10 +283,11 @@ function Path({ items }: { items: React.ReactNode[] }) {
 function Act({ Icon, children }: { Icon: LucideIcon; children: React.ReactNode }) {
   return (
     <li className="flex gap-2.5">
-      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface2 text-ink2">
-        <Icon size={13} strokeWidth={1.8} aria-hidden />
+      {/* The circle is one text line tall, so it sits centred on the first line however many lines follow. */}
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface2 text-ink2">
+        <Icon size={12} strokeWidth={1.8} aria-hidden />
       </span>
-      <div className="min-w-0 flex-1 text-xs leading-relaxed text-ink2">{children}</div>
+      <div className="min-w-0 flex-1 text-xs leading-5 text-ink2">{children}</div>
     </li>
   );
 }
@@ -357,18 +370,6 @@ function RemovalSteps({ mode, action }: { mode: Mode | null; action?: React.Reac
   let n = 0;
   return (
     <ol className="grid gap-2 sm:grid-cols-2">
-      {action && (
-        <li className="flex flex-wrap items-center gap-3 rounded-xl border border-bad/30 bg-bad/5 p-3 sm:col-span-2">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-bad/15 text-bad">
-            <Power size={16} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1 text-xs">
-            <span className="block font-medium text-ink">Turn off in Outlay</span>
-            <span className="block text-ink2">Stops it at once. Saved statements stay.</span>
-          </span>
-          {action}
-        </li>
-      )}
       <UndoTile n={++n} Icon={TerminalSquare} title="Delete the script" where={scriptAccount}>
         <ExternalLink href="https://script.google.com/home">script.google.com</ExternalLink> → <b>{SCRIPT_NAME}</b> → Remove
       </UndoTile>
@@ -382,6 +383,21 @@ function RemovalSteps({ mode, action }: { mode: Mode | null; action?: React.Reac
         <UndoTile n={++n} Icon={Forward} title="Stop forwarding to your spare Gmail account" where="Main Gmail account">
           Settings → Forwarding → Remove address, and delete its filter
         </UndoTile>
+      )}
+      {action && (
+        <li className="flex flex-wrap items-center gap-3 rounded-xl border border-bad/30 bg-bad/5 p-3 sm:col-span-2">
+          <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-bad/15 text-bad">
+            <Power size={16} aria-hidden />
+            <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-bad text-[9.5px] font-semibold text-white">
+              {++n}
+            </span>
+          </span>
+          <span className="min-w-0 flex-1 text-xs">
+            <span className="block font-medium text-ink">Last, turn off in Outlay</span>
+            <span className="block text-ink2">Deletes your token, so nothing more can arrive. Saved statements stay.</span>
+          </span>
+          {action}
+        </li>
       )}
     </ol>
   );
@@ -406,6 +422,11 @@ export default function EmailSync({
   const [token, setToken] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [switchTo, setSwitchTo] = useState<Mode | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [notYet, setNotYet] = useState(false);
+  const [justConnected, setJustConnected] = useState(false);
+  const [showCheckNow, setShowCheckNow] = useState(false);
+  const waitingRef = useRef<number | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
   const [purge, setPurge] = useState(false);
   const [doneRaw, setDoneRaw] = useStored(DONE_KEY);
@@ -426,7 +447,16 @@ export default function EmailSync({
           setStatus(s);
           onStatus?.(s.enabled);
         }),
-        getJson<{ files: unknown[] }>("/api/inbox").then((d) => d && setWaiting(d.files?.length ?? 0)),
+        getJson<{ files: unknown[] }>("/api/inbox").then((d) => {
+          if (!d) return;
+          const count = d.files?.length ?? 0;
+          // Only a real change tells the rest of the page, so nothing refetches for nothing.
+          if (count !== waitingRef.current) {
+            if (waitingRef.current !== null) window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+            waitingRef.current = count;
+          }
+          setWaiting(count);
+        }),
       ]),
     [onStatus]
   );
@@ -434,6 +464,38 @@ export default function EmailSync({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const checkConnection = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setChecking(true);
+      setNotYet(false);
+    }
+    const s = await getJson<Status>("/api/email-import");
+    setChecking(false);
+    if (!s) return;
+    setStatus(s);
+    onStatus?.(s.enabled);
+    if (s.lastCheckedAt || s.lastUsedAt) {
+      setJustConnected(true);
+      setTimeout(() => setJustConnected(false), 4000);
+      onReceived?.();
+    } else if (!quiet) {
+      setNotYet(true);
+    }
+  }, [onStatus, onReceived]);
+
+  // Coming back from the script tab checks quietly, so the connection shows without a click.
+  const enabled = Boolean(status?.enabled);
+  const waitingForScript = Boolean(status?.enabled && !status.lastCheckedAt && !status.lastUsedAt);
+  useEffect(() => {
+    if (!enabled) return;
+    const onFocus = () => {
+      if (waitingForScript) void checkConnection(true);
+      else void load().then(() => onReceived?.());
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [enabled, waitingForScript, checkConnection, load, onReceived]);
 
   const mark = (step: string, value: boolean) => setDoneRaw(JSON.stringify({ ...done, [step]: value }));
 
@@ -459,8 +521,8 @@ export default function EmailSync({
     await load();
     onReceived?.();
     toast.push("Email sync turned off", {
-      detail: "Finish by removing it from your Gmail accounts, using the steps on this page.",
-      tone: "warn",
+      detail: "Your token is deleted. Saved statements are untouched.",
+      tone: "good",
     });
   }
 
@@ -690,7 +752,7 @@ export default function EmailSync({
             <Snippet text={SCRIPT_NAME} />
           </Act>
           <Act Icon={Copy}>
-            Replace the code with this, then <b>Save</b>.
+            Replace the code with this, then click <b>Save project to Drive</b>.
             {token ? (
               <div className="mt-2 rounded-lg border border-line bg-surface2">
                 <div className="flex items-center justify-between border-b border-line px-2.5 py-1.5 text-xs text-muted">
@@ -704,9 +766,51 @@ export default function EmailSync({
             )}
           </Act>
           <Act Icon={Play}>
-            <Path items={["setup", "Run", "Allow"]} />
-            <span className="mt-1 block text-muted">
-              Google asks to confirm scripts you write yourself: <b>Advanced</b>, then <b>Go to</b> your project.
+            Check <b>setup</b> is shown next to <b>Debug</b> (it should be already), then click <b>Run</b>.
+          </Act>
+          <Act Icon={ShieldCheck}>
+            Google then shows three screens. Click:
+            <ol className="mt-2 space-y-1.5">
+              {[
+                { screen: "Authorization required", click: ["Review permissions"] },
+                {
+                  screen: "Google hasn't verified this app",
+                  click: [`Go to ${SCRIPT_NAME} (unsafe)`],
+                  note: "Google shows this for every script you make yourself. The developer named is you.",
+                },
+                { screen: `${SCRIPT_NAME} wants access`, click: ["Select all", "Continue"] },
+              ].map((g, i) => (
+                <li key={g.screen} className="flex gap-2 rounded-lg border border-line px-2.5 py-1.5">
+                  <span className="mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full bg-surface2 text-[10px] font-semibold text-ink2">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] text-muted">{g.screen}</span>
+                    <Path items={g.click} />
+                    {g.note && <span className="mt-1 block text-[11px] text-muted">{g.note}</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <span className="mt-1.5 block text-muted">
+              If it asks for an account, pick your {mode === "main" ? "main" : "spare"} Gmail account.
+            </span>
+          </Act>
+          <Act Icon={PlugZap}>
+            When the log says <b>Execution completed</b>, check the connection here.
+            <span className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void checkConnection()}
+                disabled={checking || !status.enabled}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
+              >
+                <RefreshCw size={13} className={checking ? "animate-spin" : ""} aria-hidden />
+                {checking ? "Checking" : "Check connection"}
+              </button>
+              {notYet && (
+                <span className="text-muted">Not yet. Run setup again and allow access, then check.</span>
+              )}
             </span>
           </Act>
         </ul>
@@ -900,7 +1004,7 @@ export default function EmailSync({
           <h2 className="text-base font-semibold">Email sync is on</h2>
           <p className="text-xs text-muted">
             {status.lastCheckedAt
-              ? `Gmail last checked ${when(status.lastCheckedAt)} · next check ${nextCheck()}`
+              ? `Gmail last checked ${when(status.lastCheckedAt)} · checks twice a day, next ${nextCheck()}`
               : "Gmail has not checked in yet. Run setup in your script."}
           </p>
           <p className="text-xs text-muted">
@@ -910,28 +1014,35 @@ export default function EmailSync({
         </div>
         <button
           type="button"
-          onClick={() => {
-            void load().then(() => onReceived?.());
-          }}
-          title="Shows anything your Gmail script has already sent"
+          onClick={() => setShowCheckNow((v) => !v)}
+          aria-expanded={showCheckNow}
           className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs text-ink2 hover:text-ink"
         >
-          <RefreshCw size={13} aria-hidden /> Refresh
+          <RefreshCw size={13} aria-hidden /> Check now
         </button>
       </div>
-      {connected && (
-        <p className="mt-2 text-xs text-muted">
-          Need it sooner? Open{" "}
-          <a
-            href="https://script.google.com/home"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-accent hover:underline"
-          >
-            your script
-          </a>
-          , pick <b>syncStatements</b> → <b>Run</b>, then click Refresh.
+      {justConnected && (
+        <p className="rise mt-3 inline-flex items-center gap-1.5 rounded-lg bg-good/15 px-3 py-1.5 text-xs font-medium text-good" role="status">
+          <Check size={14} aria-hidden /> Connected. Your Gmail script checked in just now.
         </p>
+      )}
+      {showCheckNow && (
+        <div className="rise mt-3 rounded-xl border border-line bg-surface2/50 p-3">
+          <p className="text-xs text-ink2">Gmail checks by itself twice a day. To check right now:</p>
+          <ol className="mt-2.5 space-y-2">
+            <Act Icon={TerminalSquare}>
+              Open{" "}
+              <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                script.google.com
+              </a>{" "}
+              as your <b>{mode === "main" ? "main" : "spare"} Gmail account</b>, then <b>{SCRIPT_NAME}</b>
+            </Act>
+            <Act Icon={Play}>
+              Pick <b>syncStatements</b> next to <b>Debug</b>, then click <b>Run</b>
+            </Act>
+            <Act Icon={MailCheck}>Come back here. New statements show up by themselves.</Act>
+          </ol>
+        </div>
       )}
 
       {localNote && <div className="mt-3">{localNote}</div>}
@@ -956,8 +1067,10 @@ export default function EmailSync({
           onConfirm={turnOff}
           onCancel={() => setConfirmOff(false)}
         >
-          <p className="text-sm text-ink2">
-            The script in your {mode === "main" ? "main" : "spare"} Gmail account stops working straight away. Statements you already saved are not touched.
+          <p className="text-sm text-ink2">Your token is deleted, so nothing more can arrive. Saved statements stay.</p>
+          <p className="mt-2 rounded-lg bg-surface2 px-2.5 py-2 text-xs text-ink2">
+            Done steps 1 to {mode === "main" ? 3 : 4} in Gmail first? If not, the script keeps running in your{" "}
+            {mode === "main" ? "main" : "spare"} Gmail account, and Outlay simply refuses it.
           </p>
           {waiting > 0 && (
             <label className="mt-3 flex items-center gap-2 text-sm text-ink2">
