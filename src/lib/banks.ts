@@ -26,6 +26,9 @@ export const BANKS: Bank[] = [
   { id: "au", name: "AU Small Finance", short: "AU", color: "#ED7621", c2: "#7A2E8D", c3: "#8A3D0C", patterns: ["N4U_DDMM"] },
   { id: "federal", name: "Federal Bank", short: "FB", color: "#F7A800", c2: "#0072BC", c3: "#8A5E00", fg: "#1a1a19", patterns: ["N4U_DDMM"] },
   { id: "bobcard", name: "BOBCARD", short: "BC", color: "#F15A29", c2: "#FF8D3A", c3: "#8A2F12", patterns: ["N4U_DDMM"] },
+  { id: "suryoday", name: "Suryoday SFB", short: "SY", color: "#5B2A86", c2: "#F58220", c3: "#33174D", patterns: [] },
+  { id: "csb", name: "CSB Bank", short: "CS", color: "#0B4EA2", c2: "#E2231A", c3: "#062B5C", patterns: [] },
+  { id: "slice", name: "slice", short: "SL", color: "#8B2BE2", c2: "#B44CF0", c3: "#4E1580", patterns: [] },
   { id: "other", name: "Other issuer", short: "??", color: "#52514e", c2: "#6E6C66", c3: "#2E2D2B", patterns: [] },
 ];
 

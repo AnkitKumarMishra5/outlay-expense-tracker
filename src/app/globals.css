@@ -3312,3 +3312,85 @@ button[aria-busy="true"]:disabled {
   :root:not([data-theme="light"]) .mark-light { display: none; }
   :root:not([data-theme="light"]) .mark-dark { display: inline; }
 }
+
+.wallet-banks { display: flex; flex-wrap: wrap; gap: 6px; }
+.wallet-stack { max-width: 400px; }
+.wallet-pocket {
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface2);
+  padding: 12px 12px 14px;
+}
+.wallet-slot { position: relative; }
+.wallet-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  isolation: isolate;
+  border-radius: 3.715% / 5.891%;
+  text-align: left;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wallet-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.wallet-slot.is-peek .wallet-card { position: absolute; left: 0; right: 0; top: 0; }
+/* Only the strip of a stacked card can be seen, so the rest is cut away rather than painted under the next card. */
+.wallet-slot.is-peek { clip-path: inset(-16px -24px -30px -24px); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .wallet-slot.is-peek:hover .wallet-card { transform: translateY(-8px); }
+}
+.wallet-details { padding: 14px 2px 22px; }
+.wallet-row { position: relative; display: flex; align-items: flex-start; gap: 6px; }
+.wallet-grip {
+  margin-top: 12px;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 6px;
+  padding: 4px;
+  color: var(--color-muted);
+  transition: color 0.15s;
+}
+.wallet-rank {
+  margin-top: 14px;
+  width: 1.6em;
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.wallet-grip:hover { color: var(--color-ink2); }
+.wallet-grip:active { cursor: grabbing; }
+.wallet-count {
+  margin-left: auto;
+  border-radius: 9999px;
+  background: var(--color-surface2);
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+/* A small flat picture of a card in a list, sized by its width. */
+.card-thumb {
+  position: relative;
+  flex: none;
+  align-self: center;
+  aspect-ratio: 1.5858;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.35);
+  contain: strict;
+}
+.card-thumb-chip {
+  position: absolute;
+  left: 11%;
+  top: 40%;
+  width: 15%;
+  aspect-ratio: 1.18;
+  border-radius: 1.5px;
+  background: linear-gradient(135deg, #f2dc9c, #c39d4f);
+  opacity: 0.9;
+}
+.spine-on .card-thumb { box-shadow: 0 0 0 1.5px var(--color-accent), 0 1px 3px rgba(0, 0, 0, 0.35); }
+/* Rows out of view are skipped until scrolled to. */
+.rail-list > li { content-visibility: auto; contain-intrinsic-size: auto 74px; }

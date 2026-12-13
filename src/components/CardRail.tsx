@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import SectionTitle from "@/components/SectionTitle";
 import { WalletCards } from "lucide-react";
 import { LayoutGroup, motion } from "motion/react";
-import BankBadge from "./BankBadge";
+import CardThumb from "./CardThumb";
 import CreditCard from "./CreditCard";
 import CardBack from "./CardBack";
 import ConfirmDelete from "./ConfirmDelete";
@@ -36,7 +36,7 @@ type SortMode = "bank" | "due" | "name";
 /** The money sort, then the two for finding a card. */
 const SORTS: { value: SortMode; label: string; title: string }[] = [
   { value: "due", label: "Due", title: "Cards with a bill first: still due, then settled. Cards with no bill after the line" },
-  { value: "bank", label: "Bank", title: "Grouped by bank" },
+  { value: "bank", label: "Bank", title: "Grouped by bank, in your own card order" },
   { value: "name", label: "A–Z", title: "By card name" },
 ];
 
@@ -90,15 +90,19 @@ export default function CardRail({
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const active = cards.find((c) => c.id === activeId) ?? null;
 
-  /** Largest bill outstanding, or the biggest spender while nothing is owed. */
+  /** The card that heads the Due list: largest bill still owed, then largest bill settled, then the biggest spender. */
   const topCard = useMemo(() => {
     if (!cards.length) return null;
-    const owing = cards.some((c) => (cardStats?.[c.id]?.nextDueAmount ?? 0) > 0);
-    return [...cards].sort((a, b) =>
-      owing
-        ? (cardStats?.[b.id]?.nextDueAmount ?? 0) - (cardStats?.[a.id]?.nextDueAmount ?? 0)
-        : (cardStats?.[b.id]?.debits ?? 0) - (cardStats?.[a.id]?.debits ?? 0)
-    )[0];
+    return [...cards].sort((a, b) => {
+      const sa = cardStats?.[a.id];
+      const sb = cardStats?.[b.id];
+      return (
+        dueRank(sa) - dueRank(sb) ||
+        (sb?.nextDueAmount ?? 0) - (sa?.nextDueAmount ?? 0) ||
+        (sb?.bill?.amount ?? 0) - (sa?.bill?.amount ?? 0) ||
+        (sb?.debits ?? 0) - (sa?.debits ?? 0)
+      );
+    })[0];
   }, [cards, cardStats]);
 
   const hero = active ?? topCard;
@@ -124,6 +128,9 @@ export default function CardRail({
   const dueCount = cards.filter((c) => (cardStats?.[c.id]?.nextDueAmount ?? 0) > 0).length;
 
   const visible = useMemo(() => {
+    const cardAt = new Map(cards.map((c, i) => [c.id, i]));
+    const bankAt = new Map<string, number>();
+    cards.forEach((c, i) => bankAt.has(c.bank_id) || bankAt.set(c.bank_id, i));
     const q = query.trim().toLowerCase();
     const list = cards.filter(
       (c) =>
@@ -152,10 +159,8 @@ export default function CardRail({
           return a.card_label.localeCompare(b.card_label);
         case "bank":
         default:
-          return (
-            bankById(a.bank_id).name.localeCompare(bankById(b.bank_id).name) ||
-            a.card_label.localeCompare(b.card_label)
-          );
+          // Banks in the order their first card comes in the cardholder's own order, and cards in that order within.
+          return (bankAt.get(a.bank_id) ?? 0) - (bankAt.get(b.bank_id) ?? 0) || (cardAt.get(a.id) ?? 0) - (cardAt.get(b.id) ?? 0);
       }
     });
     return copy;
@@ -256,7 +261,7 @@ export default function CardRail({
               }
               title={title}
             >
-              <span className="spine-edge" aria-hidden />
+              <CardThumb bankId={c.bank_id} label={c.card_label} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-[13px] font-medium text-ink">{c.card_label}</span>
@@ -274,7 +279,6 @@ export default function CardRail({
                 </span>
                 <span className="mt-0.5 flex items-center justify-between gap-2">
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <BankBadge bankId={c.bank_id} size={16} />
                     <span className="text-[10px] uppercase tracking-wider text-muted">
                       •••• {c.last4 ?? "????"}
                       {txnCount !== null && (

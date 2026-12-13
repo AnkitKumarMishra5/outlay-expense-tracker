@@ -7,8 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AddCardForm from "@/components/AddCardForm";
 import CategoryRules from "@/components/CategoryRules";
-import BankBadge from "@/components/BankBadge";
-import CardOrderList from "@/components/CardOrderList";
+import CardWallet from "@/components/CardWallet";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { CardRow } from "@/lib/types";
 import { useToast } from "@/components/Toasts";
@@ -36,34 +35,22 @@ export default function Settings() {
     getJson<{ cards: CardRow[] }>("/api/cards").then((d) => d && setCards(d.cards ?? []));
   }, []);
 
-  const visibleCards = cards.filter((c) => {
-    const q = cardQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      c.card_label.toLowerCase().includes(q) ||
-      c.bank_name.toLowerCase().includes(q) ||
-      (c.last4 ?? "").includes(q)
-    );
-  });
-
-  const cardBody = (c: CardRow) => (
-    <>
-      <BankBadge bankId={c.bank_id} size={30} />
-      <div className="min-w-0">
-        <p>
-          {c.card_label}{" "}
-          {c.last4 ? (
-            <span className="text-xs text-muted tabular">•••• {c.last4}</span>
-          ) : (
-            <span className="text-xs text-warn">no last 4 saved</span>
-          )}
-          {c.first4 && <span className="ml-2 text-xs text-muted tabular">{c.first4} ••••</span>}
-        </p>
-        <p className="text-xs text-muted">
-          {c.has_password ? "statement password stored, AES-256-GCM encrypted" : "statement password derived on first upload"}
-        </p>
-      </div>
-      <span className="ml-auto flex items-center gap-3">
+  const cardDetails = (c: CardRow) => (
+    <div className="space-y-2 text-sm">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium text-ink">{c.card_label}</span>
+        <span className="text-xs text-muted">{c.bank_name}</span>
+        {c.last4 ? (
+          <span className="text-xs text-muted tabular">•••• {c.last4}</span>
+        ) : (
+          <span className="text-xs text-warn">no last 4 saved</span>
+        )}
+        {c.first4 && <span className="text-xs text-muted tabular">{c.first4} ••••</span>}
+      </p>
+      <p className="text-xs text-muted">
+        {c.has_password ? "Statement password stored, AES-256-GCM encrypted" : "Statement password derived on first upload"}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
         <CardDigits cardId={c.id} last4={c.last4} first4={c.first4} onSaved={loadCards} />
         {removingCard?.id === c.id && (
           <ConfirmDelete
@@ -79,8 +66,8 @@ export default function Settings() {
         <button onClick={() => setRemovingCard(c)} className="text-xs text-muted hover:text-bad">
           Remove
         </button>
-      </span>
-    </>
+      </div>
+    </div>
   );
 
   async function saveOrder(next: CardRow[]) {
@@ -269,9 +256,6 @@ export default function Settings() {
             {showAdd ? "Close" : "+ Add card"}
           </button>
         </div>
-        {cards.length > 1 && !cardQuery.trim() && (
-          <p className="mb-3 text-xs text-muted">Drag a card by its handle to arrange them. Every list of cards follows this order.</p>
-        )}
         {cards.length > 8 && (
           <input
             value={cardQuery}
@@ -280,22 +264,10 @@ export default function Settings() {
             className="mb-3 w-full rounded-lg border border-line bg-surface2 px-3 py-1.5 text-sm outline-none placeholder:text-muted focus:border-accent sm:w-64"
           />
         )}
-        {cardQuery.trim() ? (
-          <ul className="space-y-2">
-            {visibleCards.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3 text-sm">
-                {cardBody(c)}
-              </li>
-            ))}
-          </ul>
+        {cards.length > 0 ? (
+          <CardWallet cards={cards} query={cardQuery} onArrange={setCards} onSave={saveOrder} details={cardDetails} />
         ) : (
-          <CardOrderList cards={cards} onArrange={setCards} onSave={saveOrder}>
-            {cardBody}
-          </CardOrderList>
-        )}
-        {cards.length === 0 && <p className="text-sm text-muted">No cards yet.</p>}
-        {cards.length > 0 && visibleCards.length === 0 && (
-          <p className="text-sm text-muted">No cards match “{cardQuery}”.</p>
+          <p className="text-sm text-muted">No cards yet.</p>
         )}
         {showAdd && (
           <div className="mt-4 border-t border-line pt-4">
