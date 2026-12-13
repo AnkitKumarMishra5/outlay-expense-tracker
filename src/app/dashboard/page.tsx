@@ -214,9 +214,16 @@ export default function Dashboard() {
                 ? "Upload a statement PDF. Outlay unlocks it, verifies it against the printed totals, and breaks down the spend here."
                 : "Pick another month, or upload the statements covering this one."}
             </p>
-            <Link href="/upload" className="mt-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">
-              Upload a statement
-            </Link>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <Link href="/upload" className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">
+                Upload a statement
+              </Link>
+              {empty && (
+                <Link href="/upload?tab=email" className="rounded-lg border border-line px-4 py-2 text-sm text-ink2 hover:border-muted hover:text-ink">
+                  Or get them by email
+                </Link>
+              )}
+            </div>
           </div>
         ) : null
       }

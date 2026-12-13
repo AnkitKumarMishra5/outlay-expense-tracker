@@ -10,8 +10,11 @@ const cache = new Map<string, { at: number; data: unknown }>();
 /** Reads already on their way, so two components asking at once share one request. */
 const pending = new Map<string, Promise<unknown>>();
 const MAX_AGE_MS = 30 * 60_000;
-/** Read live every time: whether the session is still valid is the point of asking. */
-const UNCACHED = /^\/api\/auth\//;
+/**
+ * Read live every time: whether the session is still valid is the point of
+ * asking, and emailed statements arrive without any write from this tab.
+ */
+const UNCACHED = /^\/api\/(auth|email-import|inbox)(\/|$)/;
 /** Writes that change no data: keeping the session alive is not a reason to refetch. */
 const KEEPS_CACHE = new Set(["/api/auth/session"]);
 
@@ -19,10 +22,22 @@ let channel: BroadcastChannel | null = null;
 /** Bumped on every clear, so a read that was in flight across a change is not kept. */
 let generation = 0;
 
+/**
+ * A signal raised on the page whenever your data changes: something was saved,
+ * edited or deleted, in this tab or another one. Parts of the page that show a
+ * live count, like the Import badge in the menu, listen for it and refresh.
+ */
+export const DATA_CHANGED_EVENT = "outlay:data-changed";
+
 export function clearApiCache() {
   cache.clear();
   pending.clear();
   generation++;
+}
+
+function dataChanged() {
+  clearApiCache();
+  window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
 }
 
 /**
@@ -32,8 +47,10 @@ export function clearApiCache() {
 export function installApiCacheInvalidation() {
   if (typeof window === "undefined" || (window.fetch as { cacheAware?: boolean }).cacheAware) return;
   if ("BroadcastChannel" in window) {
-    channel = new BroadcastChannel("outlay-api-cache");
-    channel.onmessage = clearApiCache;
+    // A line between open Outlay tabs in this browser: a change in one tab is
+    // posted here, and every other tab hears it and refreshes too.
+    channel = new BroadcastChannel("outlay-data-changed");
+    channel.onmessage = dataChanged;
   }
   const original = window.fetch.bind(window);
   const wrapped = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -44,7 +61,7 @@ export function installApiCacheInvalidation() {
     try {
       return await original(input, init);
     } finally {
-      clearApiCache();
+      dataChanged();
       channel?.postMessage("clear");
     }
   };

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ChevronRight, Mail, Upload } from "lucide-react";
 import AddCardForm from "@/components/AddCardForm";
 import BankBadge from "@/components/BankBadge";
 import { CardRow } from "@/lib/types";
@@ -11,7 +12,7 @@ import { refreshCardholder } from "@/lib/cardholder";
 
 export default function Onboarding() {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState("");
   const [dob, setDob] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,6 +66,8 @@ export default function Onboarding() {
         <span className={step === 1 ? "font-semibold text-ink" : ""}>1 · About you</span>
         <span>→</span>
         <span className={step === 2 ? "font-semibold text-ink" : ""}>2 · Your cards</span>
+        <span>→</span>
+        <span className={step === 3 ? "font-semibold text-ink" : ""}>3 · Statements</span>
       </div>
 
       {step === 1 && (
@@ -107,21 +110,55 @@ export default function Onboarding() {
             <AddCardForm onAdded={loadCards} />
           </div>
           <button
-            onClick={() => router.push("/upload")}
-            disabled={cards.length === 0}
-            className="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+            onClick={() => setStep(3)}
+            className="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
           >
-            Finish and upload the first statement
-          </button>
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="w-full rounded-lg border border-line px-4 py-2 text-sm text-ink2 transition-colors hover:border-muted hover:text-ink"
-          >
-            {cards.length === 0 ? "Skip for now, add cards later" : "Go to the dashboard"}
+            {cards.length === 0 ? "Skip for now, add cards later" : "Continue"}
           </button>
           <p className="text-center text-xs text-muted">
             You can add cards any time from Settings, or let the first statement you upload create them for you.
           </p>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="rise space-y-3">
+          <p className="text-center text-sm text-ink2">How do you want to bring statements in? You can change this any time under Import.</p>
+          {[
+            {
+              href: "/upload",
+              Icon: Upload,
+              title: "Upload a PDF now",
+              body: "Drop the statement your bank emailed you. The quickest way to start.",
+            },
+            {
+              href: "/upload?tab=email",
+              Icon: Mail,
+              title: "Get them by email",
+              body: "Forward statement emails and they wait for your review. Takes about 10 minutes to set up. Optional.",
+            },
+          ].map((o) => (
+            <button
+              key={o.href}
+              onClick={() => router.push(o.href)}
+              className="card card-hover group flex w-full items-center gap-3 p-4 text-left"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accentSoft text-accent">
+                <o.Icon size={19} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-ink">{o.title}</span>
+                <span className="block text-xs text-ink2">{o.body}</span>
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+            </button>
+          ))}
+          <button
+            onClick={() => router.push("/dashboard")}
+            className="w-full rounded-lg px-4 py-2 text-sm text-ink2 transition-colors hover:text-ink"
+          >
+            Skip, go to the dashboard
+          </button>
         </div>
       )}
     </div>

@@ -13,6 +13,7 @@ export default function ConfirmDialog({
   confirmLabel,
   busyLabel,
   cancelLabel = "Keep it",
+  tone = "danger",
   onConfirm,
   onCancel,
 }: {
@@ -21,6 +22,8 @@ export default function ConfirmDialog({
   confirmLabel: string;
   busyLabel: string;
   cancelLabel?: string;
+  /** Red for removing things, the accent colour for a harmless choice. */
+  tone?: "danger" | "accent";
   /** Resolves to an error to show, or nothing once it has worked. */
   onConfirm: () => Promise<string | void>;
   onCancel: () => void;
@@ -66,7 +69,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={confirm}
             disabled={busy}
-            className="rounded-lg bg-bad px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+            className={`rounded-lg px-3 py-1.5 ${tone === "danger" ? "bg-bad" : "bg-accent"} text-sm font-medium text-white hover:opacity-90 disabled:opacity-50`}
           >
             {busy ? busyLabel : confirmLabel}
           </button>

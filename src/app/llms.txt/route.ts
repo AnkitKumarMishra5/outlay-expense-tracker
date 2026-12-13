@@ -19,7 +19,7 @@ ${APP_NAME} opens the password-protected PDF an Indian bank emails every month, 
 ## What it does
 
 - Derives statement passwords from the cardholder profile, trying fourteen issuer patterns, and learns a new template from any password entered once.
-- Unlocks and reads the PDF in memory. Nothing is written to disk.
+- Unlocks and reads the PDF in memory. Statements sent by email sync wait encrypted until reviewed, then are deleted; only a fingerprint stays, to skip repeats.
 - Extracts transactions deterministically. No model is involved in reading a statement.
 - Runs twelve verification checks before saving, including computed debit and credit totals against the totals printed on the statement.
 - Detects recurring charges: the same merchant at the same amount on a monthly or yearly cycle, across statements, costed per year.

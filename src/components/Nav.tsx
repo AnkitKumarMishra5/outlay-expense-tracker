@@ -9,13 +9,14 @@ import ThemeToggle from "./ThemeToggle";
 import SoundToggle from "./SoundToggle";
 import AboutDialog from "./AboutDialog";
 import { APP_BYLINE, APP_NAME } from "@/lib/developer";
+import { DATA_CHANGED_EVENT, getJson } from "@/lib/api";
 import { ArrowLeftRight, FileText, LayoutDashboard, Menu, Settings, Upload, X } from "lucide-react";
 
 const LINKS = [
   { href: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
-  { href: "/upload", label: "Upload", Icon: Upload },
   { href: "/transactions", label: "Transactions", Icon: ArrowLeftRight },
   { href: "/statements", label: "Statements", Icon: FileText },
+  { href: "/upload", label: "Import", Icon: Upload },
   { href: "/settings", label: "Settings", Icon: Settings },
 ];
 
@@ -36,7 +37,10 @@ export default function Nav() {
     else setInd((s) => ({ ...s, ready: false }));
   }, [activeHref]);
 
-  useLayoutEffect(measure, [measure]);
+  // Statements that arrived by email and wait for review, shown on Import.
+  const [waiting, setWaiting] = useState(0);
+  // The count changes the width of Import, so the highlight is measured again.
+  useLayoutEffect(measure, [measure, waiting]);
   useEffect(() => {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
@@ -49,6 +53,15 @@ export default function Nav() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Checked on every page change and after anything is saved, imported or dismissed.
+  useEffect(() => {
+    const check = () =>
+      void getJson<{ files: unknown[] }>("/api/inbox").then((d) => setWaiting(d?.files?.length ?? 0));
+    check();
+    window.addEventListener(DATA_CHANGED_EVENT, check);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, check);
+  }, [pathname]);
 
   const shellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -93,6 +106,14 @@ export default function Nav() {
             >
               <l.Icon size={15} strokeWidth={1.8} className={`hidden lg:block ${l.href === activeHref ? "text-accent" : ""}`} aria-hidden />
               {l.label}
+              {l.href === "/upload" && waiting > 0 && (
+                <span
+                  className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent/15 px-1.5 text-[11px] font-semibold leading-none text-accent tabular"
+                  aria-label={`${waiting} waiting from email`}
+                >
+                  {waiting}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
@@ -127,6 +148,14 @@ export default function Nav() {
             >
               <l.Icon size={16} strokeWidth={1.8} className={l.href === activeHref ? "text-accent" : "text-muted"} aria-hidden />
               {l.label}
+              {l.href === "/upload" && waiting > 0 && (
+                <span
+                  className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-accent/15 px-1.5 text-[11px] font-semibold leading-none text-accent tabular"
+                  aria-label={`${waiting} waiting from email`}
+                >
+                  {waiting}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
