@@ -6,6 +6,9 @@ export const STATEMENT_QUERY = 'subject:("credit card" statement) has:attachment
  * waiting to be sent, and statements the script has sent.
  */
 export const RECEIVED_LABEL = "Outlay/Received";
+/** What to call the Apps Script project, so it is easy to find and remove later. */
+export const SCRIPT_NAME = "Outlay email sync";
+
 export const PROCESSED_LABEL = "Outlay/Processed";
 
 /** Gmail's search name for a label: lower case, spaces and slashes as hyphens. */

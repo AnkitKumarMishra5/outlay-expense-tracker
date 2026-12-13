@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
+  Pencil,
   Search,
   ChevronRight,
   Play,
@@ -34,7 +35,7 @@ import { getJson } from "@/lib/api";
 import { useToast } from "@/components/Toasts";
 import { useLock } from "@/lib/useLock";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { RECEIVED_LABEL, STATEMENT_QUERY, buildAppsScript } from "@/lib/appsScript";
+import { RECEIVED_LABEL, SCRIPT_NAME, STATEMENT_QUERY, buildAppsScript } from "@/lib/appsScript";
 
 interface Status {
   enabled: boolean;
@@ -369,7 +370,7 @@ function RemovalSteps({ mode, action }: { mode: Mode | null; action?: React.Reac
         </li>
       )}
       <UndoTile n={++n} Icon={TerminalSquare} title="Delete the script" where={scriptAccount}>
-        <ExternalLink href="https://script.google.com/home">script.google.com</ExternalLink> → project → Remove
+        <ExternalLink href="https://script.google.com/home">script.google.com</ExternalLink> → <b>{SCRIPT_NAME}</b> → Remove
       </UndoTile>
       <UndoTile n={++n} Icon={KeyRound} title="Remove its access" where={scriptAccount}>
         <ExternalLink href="https://myaccount.google.com/connections">Google connections</ExternalLink> → Delete
@@ -679,6 +680,14 @@ export default function EmailSync({
                 "New project",
               ]}
             />
+            <span className="mt-1 block text-muted">
+              Google opens your first signed-in account. Check the picture at the top right is your{" "}
+              <b>{mode === "main" ? "main" : "spare"} Gmail account</b>, or switch to it there.
+            </span>
+          </Act>
+          <Act Icon={Pencil}>
+            Click <b>Untitled project</b> at the top and rename it:
+            <Snippet text={SCRIPT_NAME} />
           </Act>
           <Act Icon={Copy}>
             Replace the code with this, then <b>Save</b>.
