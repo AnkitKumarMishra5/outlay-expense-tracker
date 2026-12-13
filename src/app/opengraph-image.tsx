@@ -8,7 +8,7 @@ export const alt =
   "Outlay by Ankit Kumar Mishra. Every card you hold, reconciled every month. Expense tracker and validator for Indian credit card statements";
 
 export default async function OpengraphImage() {
-  const mark = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/mark-144.png"))).toString("base64")}`;
+  const mark = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/mark-dark-144.png"))).toString("base64")}`;
   return new ImageResponse(
     (
       <div

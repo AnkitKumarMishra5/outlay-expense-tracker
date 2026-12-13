@@ -583,11 +583,11 @@ export default function EmailSync({
         timer = setTimeout(() => setRunResult(null), 9000);
         return;
       }
-      if (Date.now() - started > 90_000) {
+      if (Date.now() - started > 60_000) {
         setRun((r) => (r ? { ...r, phase: "missed" } : r));
         return;
       }
-      timer = setTimeout(look, 4000);
+      timer = setTimeout(look, 5000);
     };
     timer = setTimeout(look, 0);
     return () => {

@@ -10,6 +10,7 @@ import CelebrationHost from "@/components/Celebration";
 import { APP_NAME, APP_TAGLINE, DEVELOPER } from "@/lib/developer";
 import { siteUrl } from "@/lib/site";
 import StructuredData from "@/components/StructuredData";
+import ThemeIcon from "@/components/ThemeIcon";
 
 const plexSans = IBM_Plex_Sans({
   variable: "--font-plex-sans",
@@ -83,6 +84,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body className={`${plexSans.variable} ${plexMono.variable} antialiased flex min-h-screen flex-col`}>
         <StructuredData />
+        <ThemeIcon />
         <div className="aurora" aria-hidden />
         <ToastProvider>
           <ApiCache />

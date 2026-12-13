@@ -157,7 +157,7 @@ Bank email -> Gmail filter adds the label Outlay/Received
 
 **While it waits.** The filename, the PDF bytes and the email context (subject, original sender and date, extracted from the forwarded header when a statement was forwarded by hand) are each sealed with the account's AES-256-GCM key. When a file is imported or dismissed those columns are set to NULL; only the hash survives, to skip repeats.
 
-**Freshness.** The script reports in at the end of every run, so the Import page can show when Gmail last checked and the next window. The page refreshes when the user comes back to the tab, and tells the nav only when the waiting count actually changes, so nothing else refetches for nothing. A run by hand ends with the user pressing Check for new statements. The page then polls the status every few seconds for up to 90 seconds, and when the check-in time moves it reports how many new statements arrived, or that nothing was new.
+**Freshness.** The script reports in at the end of every run, so the Import page can show when Gmail last checked and the next window. The page refreshes when the user comes back to the tab, and tells the nav only when the waiting count actually changes, so nothing else refetches for nothing. A run by hand ends with the user pressing Check for new statements. The page then checks the status every 5 seconds for up to a minute, and when the check-in time moves it reports how many new statements arrived, or that nothing was new.
 
 ## Fourteen candidates, one that works
 
