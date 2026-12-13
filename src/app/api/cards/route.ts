@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   if (!userId) return unauthorized();
   const c = await db();
   const rs = await c.execute(
-    `SELECT cards.id, cards.bank_id, cards.bank_name, cards.card_label, cards.last4_enc, cards.first4_enc,
+    `SELECT cards.id, cards.bank_id, cards.bank_name, cards.card_label, cards.last4_enc, cards.first4_enc, cards.fee_type,
             CASE WHEN cards.password_enc IS NULL THEN 0 ELSE 1 END AS has_password, cards.created_at,
             COALESCE(ai_usage.used, 0) AS ai_used
        FROM cards

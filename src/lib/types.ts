@@ -49,6 +49,8 @@ export interface CardRow {
   first4: string | null;
   has_password: number;
   created_at: string;
+  /** Whether the card charges a yearly fee, as the cardholder marked it. */
+  fee_type?: "paid" | "ltf" | null;
   /** AI category reviews already used on this card this month. */
   ai_used?: number;
 }
@@ -100,5 +102,9 @@ export interface Timeline {
   byDay: { day: string; debits: number; txns: number }[];
   dayCards: { day: string; card_id: string; card_label: string; bank_id: string; last4: string | null; debits: number; txns: number }[];
   subscriptions: import("./subscriptions").Subscription[];
+  /** What each card billed in each statement month it has. */
+  byCardStatementMonth: { card_id: string; card_label: string; bank_id: string; last4: string | null; month: string; debits: number; txns: number }[];
+  /** The earliest statement month on record, where tracking begins. */
+  firstMonth: string | null;
 }
 

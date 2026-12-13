@@ -16,9 +16,10 @@ import LargestCharges from "@/components/LargestCharges";
 import SpendCalendar from "@/components/SpendCalendar";
 import BillsPanel from "@/components/BillsPanel";
 import Subscriptions from "@/components/Subscriptions";
+import CardRanking from "@/components/CardRanking";
 import CycleBuildup from "@/components/charts/CycleBuildup";
 import CountUp from "@/components/CountUp";
-import { inr, inrLike, shiftMonth, signedInr } from "@/lib/format";
+import { inr, inrLike, monthTitle, shiftMonth, signedInr } from "@/lib/format";
 import { FIGURE_ICONS } from "./figureIcons";
 import type { LucideIcon } from "lucide-react";
 import { Analytics, CardRow, Timeline } from "@/lib/types";
@@ -384,7 +385,10 @@ export default function DashboardView({
           </div>
           <div className="section-rule" role="separator">
             <span>Over time</span>
-            <span className="section-rule-note">{month ? "not limited to the month above" : "all the data there is"}</span>
+            <span className="section-rule-note">
+              {timeline?.firstMonth ? `tracked since ${monthTitle(timeline.firstMonth)} · ` : ""}
+              {month ? "not limited to the month above" : "all the data there is"}
+            </span>
           </div>
 
           <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
@@ -404,6 +408,7 @@ export default function DashboardView({
             )}
 
             <CategoryTrendPanel timeline={timeline} />
+            <CardRanking timeline={timeline} cards={cards} />
           </div>
             </>
           )}

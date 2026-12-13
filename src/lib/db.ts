@@ -80,6 +80,12 @@ const SCHEMA = [
     is_international INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS reward_books (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    book TEXT NOT NULL,
+    checked_on TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS ai_usage (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     card_id TEXT NOT NULL,
@@ -140,6 +146,12 @@ const MIGRATIONS = [
   `ALTER TABLE cards ADD COLUMN IF NOT EXISTS first4_enc TEXT`,
   // Where the cardholder put the card in their list. Cards never arranged sort after, oldest first.
   `ALTER TABLE cards ADD COLUMN IF NOT EXISTS position INTEGER`,
+  `ALTER TABLE cards ADD COLUMN IF NOT EXISTS fee_type TEXT`,
+  `ALTER TABLE reward_books ADD COLUMN IF NOT EXISTS suggestions TEXT`,
+  `ALTER TABLE reward_books ADD COLUMN IF NOT EXISTS skipped_cards TEXT`,
+  `ALTER TABLE reward_books DROP COLUMN IF EXISTS nearby_place`,
+  `ALTER TABLE reward_books ADD COLUMN IF NOT EXISTS suggest_tried_at BIGINT`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_valid_after BIGINT NOT NULL DEFAULT 0`,
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS stated_debits DOUBLE PRECISION`,
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS stated_credits DOUBLE PRECISION`,
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS paid_at TEXT`,

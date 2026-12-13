@@ -79,6 +79,28 @@ function demoStatementMonth(txn: { card: number; date: string }): string | null 
   return closing ? closing.statementDate.slice(0, 7) : null;
 }
 
+/** What each demo card billed in each statement month, and the month the demo begins. */
+function demoCardMonths(cardIndex: number | null): Pick<Timeline, "byCardStatementMonth" | "firstMonth"> {
+  const cells = new Map<string, { debits: number; txns: number }>();
+  for (const t of DEMO_TXNS) {
+    if (t.type !== "debit" || (cardIndex !== null && t.card !== cardIndex)) continue;
+    const month = demoStatementMonth(t);
+    if (!month) continue;
+    const key = `${t.card}|${month}`;
+    const cell = cells.get(key) ?? { debits: 0, txns: 0 };
+    cells.set(key, { debits: cell.debits + t.amount, txns: cell.txns + 1 });
+  }
+  const byCardStatementMonth = [...cells.entries()]
+    .map(([key, v]) => {
+      const [idx, month] = key.split("|");
+      const c = DEMO_CARDS[Number(idx)];
+      return { card_id: c.id, card_label: c.card_label, bank_id: c.bank_id, last4: c.last4, month, debits: round(v.debits), txns: v.txns };
+    })
+    .sort((a, b) => a.month.localeCompare(b.month));
+  const firstMonth = DEMO_DUES.map((d) => d.statementDate.slice(0, 7)).sort()[0] ?? null;
+  return { byCardStatementMonth, firstMonth };
+}
+
 export function demoAnalytics(range: Range, cardIndex: number | null, month?: string | null): Analytics & Timeline {
   const result = shiftDates(recordedAnalytics(range, cardIndex, month ? moveMonths(month, -SHIFT) : month));
   // A bill is never settled on a day that has not happened yet.
@@ -221,6 +243,7 @@ function recordedAnalytics(range: Range, cardIndex: number | null, month?: strin
         };
       }),
     byDay: [...byDay.entries()].sort().map(([day, v]) => ({ day, debits: round(v.debits), txns: v.txns })),
+    ...demoCardMonths(cardIndex),
     dayCards: [...dayCard.entries()].sort().map(([key, v]) => {
       const [day, idx] = key.split("|");
       const c = DEMO_CARDS[Number(idx)];

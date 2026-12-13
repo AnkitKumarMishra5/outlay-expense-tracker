@@ -50,7 +50,7 @@ export default function CreditCard({
   const ink = skin ? { color: skin.text, ...shadow } : undefined;
   const labelInk = skin ? { color: skin.label?.color ?? skin.text, ...shadow } : undefined;
   const labelFont = LABEL_FONT[skin?.label?.style ?? "sans"];
-  const labelOnTop = skin?.label?.at === "top-right" || skin?.label?.at === "center";
+  const labelOnTop = !!skin && skin.label?.at !== "bottom-right";
   const deep = bank.c3 ?? bank.color;
   const mesh = [
     `radial-gradient(120% 90% at 12% 4%, color-mix(in srgb, ${bank.c2} 62%, transparent) 0%, transparent 58%)`,

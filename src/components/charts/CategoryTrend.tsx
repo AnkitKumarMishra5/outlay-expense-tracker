@@ -21,6 +21,9 @@ function niceTicks(peak: number, count = 4) {
   return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
 }
 
+/** Row key for the month's spend across every category, kept apart from category names. */
+const TOTAL = "__total";
+
 /** A busy month lists its biggest categories and folds the rest into one line. */
 const TIP_ROWS = 8;
 
@@ -88,6 +91,7 @@ export default function CategoryTrend({
 }) {
   const t = useChartTokens();
   const [focus, setFocus] = useState<string | null>(null);
+  const [showTotal, setShowTotal] = useState(true);
 
   const { categories, rows, tips } = useMemo(() => {
     const monthList = run?.length ? [...run].sort() : [...new Set(data.map((d) => d.month))].sort();
@@ -106,7 +110,13 @@ export default function CategoryTrend({
 
     const built = monthList.map((month) => {
       const row: Record<string, string | number> = { month, label: monthLabel(month) };
-      for (const c of order) row[c] = cell.get(`${month}|${c}`) ?? 0;
+      let total = 0;
+      for (const c of order) {
+        const v = cell.get(`${month}|${c}`) ?? 0;
+        row[c] = v;
+        total += v;
+      }
+      row[TOTAL] = total;
       return row;
     });
 
@@ -123,7 +133,9 @@ export default function CategoryTrend({
 
   const active = focus && categories.includes(focus) ? focus : null;
   const shown = active ? [active] : categories;
-  const ticks = niceTicks(Math.max(0, ...rows.flatMap((r) => shown.map((c) => Number(r[c] ?? 0)))));
+  const withTotal = showTotal && !active;
+  const scaled = withTotal ? [...shown, TOTAL] : shown;
+  const ticks = niceTicks(Math.max(0, ...rows.flatMap((r) => scaled.map((c) => Number(r[c] ?? 0)))));
 
   return (
     <div>
@@ -161,6 +173,20 @@ export default function CategoryTrend({
                 />
               )}
             />
+            {withTotal && (
+              <Line
+                type="linear"
+                dataKey={TOTAL}
+                name="Total spends"
+                stroke={t.ink}
+                strokeOpacity={0.7}
+                strokeWidth={1.75}
+                strokeDasharray="6 5"
+                dot={{ r: 2.5, strokeWidth: 0, fill: t.ink, fillOpacity: 0.7 }}
+                activeDot={{ r: 4.5, strokeWidth: 2, stroke: t.surface, fill: t.ink }}
+                isAnimationActive={false}
+              />
+            )}
             {shown.map((c) => (
               <Line
                 key={c}
@@ -186,6 +212,20 @@ export default function CategoryTrend({
         >
           All categories
         </button>
+        {!active && (
+          <button
+            type="button"
+            onClick={() => setShowTotal((v) => !v)}
+            aria-pressed={showTotal}
+            title={showTotal ? "Hide the total line" : "Show the total line"}
+            className={`cat-chip ${showTotal ? "" : "is-off"}`}
+          >
+            <svg width="16" height="8" viewBox="0 0 16 8" aria-hidden>
+              <path d="M1 4h14" stroke="currentColor" strokeWidth="2" strokeDasharray="4 3" strokeLinecap="round" />
+            </svg>
+            Total spends
+          </button>
+        )}
         {categories.map((c) => (
           <button
             key={c}

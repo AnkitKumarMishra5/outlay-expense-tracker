@@ -1384,6 +1384,49 @@ button[aria-busy="true"]:disabled {
   .nav-sheet > nav { transition: none; }
 }
 
+.nav-ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  display: flex;
+  gap: 4px;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.nav-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  min-width: 200px;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  padding: 6px;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.45);
+  transform-origin: top right;
+}
+
+.nav-dropdown.is-open {
+  animation: nav-drop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes nav-drop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-dropdown.is-open { animation: none; }
+}
+
 .illus-card {
   border-radius: 12px;
   border: 1px solid var(--color-line);
@@ -3312,3 +3355,242 @@ button[aria-busy="true"]:disabled {
   :root:not([data-theme="light"]) .mark-light { display: none; }
   :root:not([data-theme="light"]) .mark-dark { display: inline; }
 }
+
+.wallet-banks { display: flex; flex-wrap: wrap; gap: 6px; }
+.wallet-stack { max-width: 400px; }
+.wallet-pocket {
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface2);
+  padding: 12px 12px 14px;
+}
+.wallet-slot { position: relative; }
+.wallet-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  isolation: isolate;
+  border-radius: 3.715% / 5.891%;
+  text-align: left;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wallet-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.wallet-slot.is-peek .wallet-card { position: absolute; left: 0; right: 0; top: 0; }
+/* Only the strip of a stacked card can be seen, so the rest is cut away rather than painted under the next card. */
+.wallet-slot.is-peek { clip-path: inset(-16px -24px -30px -24px); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .wallet-slot.is-peek:hover .wallet-card { transform: translateY(-8px); }
+}
+.wallet-details { padding: 14px 2px 22px; }
+.wallet-row { position: relative; display: flex; align-items: flex-start; gap: 6px; }
+.wallet-grip {
+  margin-top: 12px;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 6px;
+  padding: 4px;
+  color: var(--color-muted);
+  transition: color 0.15s;
+}
+.wallet-rank {
+  margin-top: 14px;
+  width: 1.6em;
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.wallet-grip:hover { color: var(--color-ink2); }
+.wallet-grip:active { cursor: grabbing; }
+.wallet-count {
+  margin-left: auto;
+  border-radius: 9999px;
+  background: var(--color-surface2);
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+/* A small flat picture of a card in a list, sized by its width. */
+.card-thumb {
+  position: relative;
+  display: block;
+  flex: none;
+  align-self: center;
+  aspect-ratio: 1.5858;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.35);
+  contain: strict;
+}
+.card-thumb-chip {
+  position: absolute;
+  left: 11%;
+  top: 40%;
+  width: 15%;
+  aspect-ratio: 1.18;
+  border-radius: 1.5px;
+  background: linear-gradient(135deg, #f2dc9c, #c39d4f);
+  opacity: 0.9;
+}
+.spine-on .card-thumb { box-shadow: 0 0 0 1.5px var(--color-accent), 0 1px 3px rgba(0, 0, 0, 0.35); }
+/* Rows out of view are skipped until scrolled to. */
+.rail-list > li { content-visibility: auto; contain-intrinsic-size: auto 74px; }
+
+/* Card ranking: card names and totals stay put while the months between them scroll sideways. */
+.rank-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; }
+.rank-head { height: 34px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; font-size: 10px; font-weight: 500; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.rank-line { height: 56px; display: flex; align-items: center; }
+.rank-col-cards .rank-line { gap: 10px; min-width: 200px; max-width: 250px; }
+.rank-pos { display: flex; width: 30px; flex: none; flex-direction: column; align-items: flex-end; gap: 1px; }
+.rank-no { width: 18px; flex: none; text-align: right; font-size: 12px; font-weight: 600; color: var(--color-muted); }
+.rank-pos .rank-no { width: auto; }
+.rank-no.is-podium { color: var(--color-accent); }
+.rank-move { min-height: 12px; font-size: 9px; font-weight: 700; line-height: 12px; font-variant-numeric: tabular-nums; }
+.rank-move.is-up { color: var(--color-good); }
+.rank-move.is-down { color: var(--color-bad); }
+.rank-move.is-new { color: var(--color-accent); letter-spacing: 0.04em; }
+.rank-months { position: relative; min-width: 0; }
+.rank-scroller { container-type: inline-size; overflow-x: auto; scroll-behavior: auto; scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; outline: none; }
+.rank-scroller:focus-visible { box-shadow: 0 0 0 2px var(--color-accent); border-radius: 8px; }
+/* Months share the width when they fit; once they don't, each keeps a readable width and older ones scroll off left. */
+.rank-strip { display: grid; grid-template-columns: repeat(var(--cols), minmax(72px, 1fr)); grid-template-rows: 34px repeat(var(--rows), 56px); grid-auto-flow: row; }
+.rank-month { align-items: center; text-align: center; }
+.rank-cell-wrap { justify-content: center; }
+.rank-nudge {
+  position: absolute; top: 6px; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px;
+  border: 1px solid var(--color-line); background: var(--color-surface2); color: var(--color-ink2);
+}
+.rank-nudge:hover { color: var(--color-ink); border-color: var(--color-accent); }
+.rank-nudge.is-left { left: 0; }
+.rank-nudge.is-right { right: 0; }
+.rank-cell {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 50px; height: 26px; padding: 0 6px; border-radius: 6px;
+  font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-accent) calc(var(--k, 0) * 70%), transparent);
+}
+.rank-cell.is-key { min-width: 16px; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
+.rank-cell.is-zero { background: transparent; box-shadow: inset 0 0 0 1px var(--color-line); color: var(--color-muted); }
+.rank-cell.is-none { background: transparent; }
+.rank-total-head { align-items: flex-end; }
+.rank-total { flex-direction: column; align-items: flex-end; justify-content: center; white-space: nowrap; }
+
+/* Rewards */
+.reward-btn {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; border: 1px solid var(--color-line);
+  background: var(--color-surface2); padding: 6px 10px; font-size: 12.5px; color: var(--color-ink);
+  transition: border-color 0.15s, opacity 0.15s;
+}
+.reward-btn:hover:not(:disabled) { border-color: var(--color-accent); }
+.reward-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.reward-btn-count { border-radius: 999px; background: var(--color-accentSoft); color: var(--color-accent); padding: 0 6px; font-size: 10.5px; font-weight: 600; }
+.reward-search {
+  display: flex; align-items: center; gap: 10px; border: 1px solid var(--color-line); border-radius: 12px;
+  background: var(--color-surface2); padding: 6px 6px 6px 12px; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.reward-search:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%, transparent); }
+.reward-search input { flex: 1; min-width: 0; background: transparent; outline: none; font-size: 15px; padding: 6px 0; }
+.reward-search input::placeholder { color: var(--color-muted); }
+.reward-ask {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; border-radius: 8px; background: var(--color-accent);
+  padding: 7px 12px; font-size: 12.5px; font-weight: 500; color: #fff; transition: opacity 0.15s;
+}
+.reward-ask:disabled { opacity: 0.45; cursor: not-allowed; }
+.reward-tag { border-radius: 999px; background: var(--color-accentSoft); color: var(--color-accent); padding: 1px 8px; font-size: 11px; font-weight: 500; }
+.reward-answer { border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-line)); border-radius: 12px; padding: 14px; background: color-mix(in srgb, var(--color-accent) 5%, transparent); }
+.reward-amount {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--color-line); border-radius: 8px;
+  background: var(--color-surface2); padding: 5px 10px; font-size: 13px;
+}
+.reward-amount:focus-within { border-color: var(--color-accent); }
+.reward-amount input { width: 100%; min-width: 0; max-width: 160px; background: transparent; outline: none; font-variant-numeric: tabular-nums; }
+.reward-amount.flex-1 input { max-width: none; }
+.reward-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.reward-cat {
+  display: flex; align-items: center; gap: 7px; border: 1px solid var(--color-line); border-radius: 9px; padding: 7px 9px;
+  font-size: 12px; color: var(--color-ink2); text-align: left; transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.reward-cat:hover { border-color: var(--color-muted); color: var(--color-ink); }
+.reward-cat.is-on { border-color: var(--color-accent); background: var(--color-accentSoft); color: var(--color-accent); }
+.reward-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--color-line); border-radius: 12px; padding: 10px 12px; background: var(--color-surface2); }
+.reward-row.is-best { border-color: color-mix(in srgb, var(--color-good) 55%, var(--color-line)); }
+.reward-best { border-radius: 999px; background: color-mix(in srgb, var(--color-good) 16%, transparent); color: var(--color-good); padding: 0 7px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.reward-glance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.reward-tile { border: 1px solid var(--color-line); border-radius: 10px; padding: 9px 10px; text-align: left; transition: border-color 0.15s, background 0.15s; }
+.reward-tile:hover { border-color: var(--color-accent); background: var(--color-accentSoft); }
+.reward-offer { display: flex; gap: 10px; align-items: flex-start; border-bottom: 1px solid var(--color-line); padding-bottom: 10px; }
+.reward-offer:last-child { border-bottom: 0; padding-bottom: 0; }
+.reward-code { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--color-muted); border-radius: 6px; padding: 0 6px; font-family: ui-monospace, monospace; font-size: 10.5px; color: var(--color-ink); }
+.reward-code:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.cat-chip.is-picked { border-color: var(--color-accent); color: var(--color-accent); background: var(--color-accentSoft); }
+.span-select {
+  border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-surface2); color: var(--color-ink);
+  padding: 5px 8px; font-size: 12px; cursor: pointer;
+}
+.span-select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+@media (max-width: 639px) { .rank-nudge { display: none; } }
+/* The fee label floats in a gutter beside each card, clear of its edge. */
+.wallet-slot { padding-right: 52px; }
+.wallet-slot.is-peek .wallet-card { right: 52px; width: auto; }
+.fee-badge {
+  position: absolute; top: 14px; right: 0; width: 42px; border-radius: 999px; padding: 2px 0; text-align: center;
+  font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); pointer-events: none;
+}
+.fee-badge.is-paid { background: #f5c451; color: #3d2a00; }
+.fee-badge.is-ltf { background: #8fd9a8; color: #0b3b1f; }
+.fee-toggle { display: inline-flex; border: 1px solid var(--color-line); border-radius: 8px; overflow: hidden; }
+.fee-toggle button { padding: 3px 9px; font-size: 11.5px; color: var(--color-ink2); }
+.fee-toggle button + button { border-left: 1px solid var(--color-line); }
+.fee-toggle button[aria-checked="true"] { background: var(--color-accentSoft); color: var(--color-accent); font-weight: 600; }
+.fee-chip { border-radius: 999px; padding: 0 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; }
+.fee-chip.is-ltf { background: color-mix(in srgb, var(--color-good) 18%, transparent); color: var(--color-good); }
+.fee-chip.is-paid { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #d48806; }
+.reward-mini { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--color-line); border-radius: 999px; padding: 1px 7px; font-size: 10.5px; color: var(--color-ink2); }
+.reward-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; border: 1px solid var(--color-line); padding: 1px 8px; font-size: 11px; color: var(--color-muted); }
+.reward-notice { display: flex; align-items: center; gap: 6px; border-radius: 10px; border: 1px solid; padding: 7px 11px; font-size: 13px; }
+.reward-notice.is-ok { border-color: color-mix(in srgb, var(--color-good) 35%, transparent); color: var(--color-good); }
+.reward-notice.is-bad { border-color: color-mix(in srgb, var(--color-bad) 35%, transparent); color: var(--color-bad); }
+.reward-icon-btn { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--color-line); background: var(--color-surface2); color: var(--color-ink2); transition: border-color 0.15s, color 0.15s; }
+.reward-icon-btn:hover:not(:disabled) { border-color: var(--color-accent); color: var(--color-accent); }
+.reward-icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.reward-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--color-accentSoft); color: var(--color-accent); }
+.reward-examples, .reward-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.reward-examples::-webkit-scrollbar, .reward-filters::-webkit-scrollbar { display: none; }
+.reward-examples .cat-chip, .reward-filters .cat-chip { display: inline-flex; flex: none; align-items: center; gap: 5px; white-space: nowrap; }
+.reward-tag { display: inline-flex; align-items: center; gap: 4px; }
+.reward-best { display: inline-flex; align-items: center; gap: 3px; }
+.reward-callout { display: flex; gap: 8px; border-radius: 8px; background: var(--color-accentSoft); padding: 8px 10px; font-size: 12px; color: var(--color-ink); }
+.reward-callout svg { flex: none; margin-top: 1px; color: var(--color-accent); }
+.reward-idle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; opacity: 0.7; }
+.reward-suggest { display: flex; align-items: flex-start; gap: 10px; }
+.ghost-card { position: relative; flex: none; width: 44px; height: 28px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.ghost-chip { position: absolute; left: 6px; top: 10px; width: 7px; height: 6px; border-radius: 1.5px; background: #e2c46e; }
+.ghost-plus { position: absolute; right: 3px; bottom: 3px; color: rgba(255, 255, 255, 0.85); }
+.reward-skip { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--color-muted); transition: background 0.15s, color 0.15s; }
+.reward-skip:hover { background: color-mix(in srgb, var(--color-bad) 14%, transparent); color: var(--color-bad); }
+.reward-offer-icon { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--color-accentSoft); color: var(--color-accent); }
+@media (max-width: 639px) {
+  .reward-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .reward-cat { flex-direction: column; gap: 4px; padding: 8px 4px; text-align: center; font-size: 11px; }
+  .reward-cat span { max-width: 100%; }
+  .reward-row { gap: 9px; padding: 9px 10px; }
+  .reward-amount input { max-width: 96px; }
+}
+/* Ranking row: name and value on top, the rule under the name; on phones the rule takes the full width. */
+.reward-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "no thumb name value" "no thumb note value"; align-items: center; column-gap: 12px; row-gap: 2px; }
+.reward-row > .rank-no { grid-area: no; }
+.reward-row-thumb { grid-area: thumb; display: block; width: 46px; }
+.reward-row-name { grid-area: name; align-self: end; }
+.reward-row-value { grid-area: value; }
+.reward-row-note { grid-area: note; align-self: start; min-width: 0; }
+@media (max-width: 639px) {
+  .reward-row { grid-template-areas: "no thumb name value" "note note note note"; column-gap: 9px; }
+  .reward-row-name { align-self: center; }
+  .reward-row-note { padding-top: 4px; }
+}
+.fee-count { border-radius: 999px; padding: 1px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+.fee-count.is-paid { background: color-mix(in srgb, #f5c451 22%, transparent); color: var(--color-warn); }
+.fee-count.is-ltf { background: color-mix(in srgb, var(--color-good) 18%, transparent); color: var(--color-good); }

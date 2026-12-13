@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/mark-dark.svg">
+  <img src="public/brand/mark-light.svg" width="72" height="72" alt="Outlay logo: a credit card with a gold chip on a blue tile">
+</picture>
+
 # Outlay
 
 *by [Ankit Kumar Mishra](https://ankitkumarmishra.is-a.dev)*
@@ -17,7 +22,7 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **The dashboard.** Pick a statement month and every card lines up by what it still owes, settled bills carry a stamp, and the headline figures show how the total due is made up.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="900" alt="Dashboard for November: eight cards ranked by what they still owe with settled ones stamped, total due as spends less refunds plus anything carried over, a bills panel with three of eight settled and four overdue, how the bill built up and the category split">
+  <img src="docs/screenshots/dashboard.png" width="900" alt="Dashboard for December: twelve cards with the one due first shown as a card and the rest ranked by what they still owe, total due as spends less refunds plus anything carried over, a bills panel with five of eight settled and three due soon, how the bill built up and the category split">
 </p>
 
 **AI that shows its work.** Saving a batch sends only merchant names to the model, never amounts or card details, and every card in the batch is scanned in turn while the categories are refined.
@@ -35,7 +40,19 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **Over time.** Billed spend by month, the subscriptions that repeat, and where the money went month by month. Pick a category to see it on its own scale.
 
 <p align="center">
-  <img src="docs/screenshots/trends.png" width="900" alt="Over time: a spend trend by statement month, the recurring subscriptions with when each is next due, and a line per category across six months">
+  <img src="docs/screenshots/trends.png" width="900" alt="Over time: a spend trend by statement month, the recurring subscriptions with when each is next due, and a line per category since tracking began">
+</p>
+
+**Card ranking.** Every card ranked by what it spent over the last 3, 6 or 12 months, with one cell per statement month. Arrows show how far a card moved once the latest month came in, and months scroll sideways only when they don't fit.
+
+<p align="center">
+  <img src="docs/screenshots/ranking.png" width="720" alt="Card ranking over the last 12 months: eight cards with their thumbnails, a shaded cell per statement month from September to December, the total and share for each, and green and red arrows beside cards that moved up or down a place">
+</p>
+
+**Rewards.** Pick what you're buying, or just type it, and every card is ranked by the value it gives back, with caps and the spend that still earns the full rate. Gemini keeps the reward rules and current offers up to date, and suggests lifetime-free cards that fill the gaps in your wallet. Rules that change on a known date switch over on that day.
+
+<p align="center">
+  <img src="docs/screenshots/rewards.png" width="900" alt="Rewards page: a search box with example purchases, a grid of spend categories with online shopping picked, cards ranked by value back with notes and caps, the best card per category at a glance, and suggested cards to add tagged lifetime free or with their yearly fee">
 </p>
 
 **The calendar.** Daily spend and every bill due on one grid. Amber is due, green is settled, and a ring marks a date that is only partly settled.
@@ -74,10 +91,10 @@ Once connected, the card shows when Gmail last checked, when it checks next and 
   <img src="docs/screenshots/email-sync-on.png" width="720" alt="Email sync is on: last checked and next check on one row, last statement and two to review on the next, with four illustrated steps to run a check now, ending in a Check for new statements button">
 </p>
 
-**Settings.** The name and date of birth that unlock statements, any password patterns you teach it, and your cards, all encrypted.
+**Settings.** The name and date of birth that unlock statements, any password patterns you teach it, and your cards, all encrypted. Each card can be marked paid or lifetime free, and the counts sit beside the card total.
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" width="900" alt="Settings: the account, the statement identity with a masked date of birth, password patterns, and the list of cards with their stored passwords">
+  <img src="docs/screenshots/settings.png" width="900" alt="Settings: the account, the statement identity with a masked date of birth, password patterns, and eleven cards in the chosen order with a paid or lifetime free label beside each and the counts next to the card total">
 </p>
 
 The landing page runs this whole dashboard on invented cards and invented spend, so you can try it before signing up.
@@ -113,6 +130,8 @@ Sessions lock after fifteen idle minutes. Settings holds a full JSON export and 
 | **Recurring** | Same merchant, same amount, steady cycle, detected across statements and costed per year |
 | **Settle** | Per-statement due, overdue and settled status, with the dashboard counting the current cycle |
 | **Analyse** | Spend by card, category and month across five ranges, plus a spend-and-dues calendar |
+| **Rank** | Cards ranked by spend over the last 3, 6 or 12 statement months, with how far each moved in the latest month |
+| **Rewards** | Best card for a purchase by value back, with caps and dated rule changes; Gemini refreshes rules and offers, and suggests lifetime-free cards, all on a daily quota |
 | **Browse** | Every transaction across every card on one page, filtered by card, statement, category, type or text |
 | **Email sync** | A Google Apps Script in the user's own Gmail posts labelled statement PDFs twice a day; they wait encrypted for review |
 | **Export** | Full JSON export, and a wipe gated on a typed confirmation phrase |
@@ -207,13 +226,13 @@ On upload, the whole batch goes to the model in **one call**, taking one review 
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/auth/register` | public | create an account, invite code required |
+| POST | `/api/auth/register` | public | create an account, invite code required, ten tries an hour per address |
 | POST | `/api/auth/login` | public | email and password exchange for a session |
 | POST | `/api/auth/session` | session | slide the idle window forward |
-| POST | `/api/auth/logout` | public | clear the session |
+| POST | `/api/auth/logout` | public | clear the session and revoke every session issued before it |
 | GET, POST | `/api/profile` | session | encrypted cardholder profile |
 | GET, POST | `/api/cards` | session | card registry |
-| PATCH, DELETE | `/api/cards/[id]` | session | rename, or remove a card and its statements |
+| PATCH, DELETE | `/api/cards/[id]` | session | rename, mark paid or lifetime free, or remove a card and its statements |
 | POST | `/api/statements/parse` | session | unlock, extract, validate, return for review |
 | GET, POST | `/api/statements` | session | list, persist a reviewed statement |
 | GET, PATCH, DELETE | `/api/statements/[id]` | session | statement detail, settled status, delete |
@@ -222,6 +241,11 @@ On upload, the whole batch goes to the model in **one call**, taking one review 
 | GET | `/api/transactions` | session | every row, filtered by card, statement, category, type or text |
 | PATCH, DELETE | `/api/transactions/[id]` | session | correct or remove a row, then re-run the statement checks |
 | GET | `/api/analytics` | session | aggregates by range and card |
+| GET | `/api/rewards` | session | reward rules, offers, card suggestions and quota |
+| POST | `/api/rewards/refresh` | session | Gemini updates reward rules and offers |
+| POST | `/api/rewards/ask` | session | which card to use for a purchase typed in plain words |
+| POST | `/api/rewards/suggest` | session | cards worth adding, cached for the day |
+| POST | `/api/rewards/suggest/skip` | session | never suggest a card again |
 | GET, POST, DELETE | `/api/email-import` | session | email sync status, create the import token, turn off (optionally dismissing what is waiting) |
 | POST | `/api/inbound` | import token | the Gmail script posts a statement PDF, or a "checked" heartbeat |
 | GET | `/api/inbox` | session | statements waiting for review, with their email context |

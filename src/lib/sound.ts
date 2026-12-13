@@ -194,24 +194,6 @@ function bell(c: AudioContext, at: number, freq: number, dur: number, peak: numb
   tone(c, at, freq * 3.01, dur * 0.32, peak * 0.1, "sine");
 }
 
-/**
- * A soft wooden mallet note: a rounded fundamental and the faint high partial that makes a marimba bar sound like
- * wood rather than a beep. The attack is gentle so it never clicks.
- */
-function mallet(c: AudioContext, at: number, freq: number, dur: number, peak: number) {
-  const osc = c.createOscillator();
-  const gain = c.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(freq, at);
-  gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(peak, at + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  osc.connect(gain).connect(master!);
-  osc.start(at);
-  osc.stop(at + dur + 0.02);
-  tone(c, at, freq * 3.93, dur * 0.25, peak * 0.08, "sine");
-}
-
 export function play(cue: Cue) {
   if (!enabled) return;
   const c = audio();
@@ -223,8 +205,8 @@ export function play(cue: Cue) {
       tone(c, t + 0.02, 420, 0.09, 0.4, "triangle");
       break;
     case "select":
-      // A light touch on a card: one soft wooden note.
-      mallet(c, t, 587.33, 0.24, 0.5);
+      // A light touch on a card: one soft glassy note, nothing low enough to thump.
+      bell(c, t, 1318.51, 0.36, 0.17);
       break;
     case "tick":
       tone(c, t, 1180, 0.05, 1.35, "sine");
@@ -275,14 +257,13 @@ export function play(cue: Cue) {
       tone(c, t + 0.09, 494, 0.13, 0.4, "sine");
       break;
     case "slide":
-      // A card drawn gently over the deck, then a warm two-note landing.
-      sweep(c, t, 1300, 520, 0.16, 0.07, 0.6);
-      mallet(c, t + 0.1, 392, 0.26, 0.17);
-      mallet(c, t + 0.17, 587.33, 0.32, 0.11);
+      // A card set on the deck: two soft glassy notes a fifth apart, with only air beneath them.
+      sweep(c, t, 5200, 3000, 0.12, 0.025, 0.7);
+      bell(c, t + 0.05, 1046.5, 0.42, 0.1);
+      bell(c, t + 0.12, 1567.98, 0.52, 0.08);
       break;
     case "snap":
-      mallet(c, t, 392, 0.2, 0.3);
-      tone(c, t, 110, 0.12, 0.18, "sine", 80);
+      bell(c, t, 1046.5, 0.3, 0.07);
       break;
     case "arrive":
       // Softer than settle: two bells a fourth apart, like a letter dropping in.
