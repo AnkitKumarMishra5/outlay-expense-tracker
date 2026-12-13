@@ -3,6 +3,22 @@
 import { useRef } from "react";
 import { bankById } from "@/lib/banks";
 import { formatHolder, useCardholder } from "@/lib/cardholder";
+import { skinFor } from "@/lib/cardSkins";
+import CardArt from "./CardArt";
+
+/** Whether a #rrggbb colour is dark enough to need a light shadow rather than a dark one. */
+function isDark(hex: string) {
+  const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
+  if (Number.isNaN(n)) return false;
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110;
+}
+
+const LABEL_FONT = {
+  sans: "",
+  serif: "font-serif normal-case tracking-[0.04em]",
+  script: "font-serif italic normal-case tracking-[0.02em]",
+  spaced: "tracking-[0.3em]",
+} as const;
 
 export default function CreditCard({
   bankId,
@@ -26,8 +42,15 @@ export default function CreditCard({
   const signedIn = useCardholder();
   const name = formatHolder(holder ?? signedIn ?? "");
   const ref = useRef<HTMLDivElement>(null);
-  const fg = bank.fg ?? "#ffffff";
-  const sub = bank.fg ? "rgba(26,26,25,0.65)" : "rgba(255,255,255,0.72)";
+  const skin = skinFor(bankId, label);
+  const fg = skin?.text ?? bank.fg ?? "#ffffff";
+  const sub = skin ? `color-mix(in srgb, ${skin.text} 72%, transparent)` : bank.fg ? "rgba(26,26,25,0.65)" : "rgba(255,255,255,0.72)";
+  const darkText = skin ? isDark(skin.text) : false;
+  const shadow = darkText ? { textShadow: "0 1px 0 rgba(255,255,255,0.35)" } : undefined;
+  const ink = skin ? { color: skin.text, ...shadow } : undefined;
+  const labelInk = skin ? { color: skin.label?.color ?? skin.text, ...shadow } : undefined;
+  const labelFont = LABEL_FONT[skin?.label?.style ?? "sans"];
+  const labelOnTop = skin?.label?.at === "top-right" || skin?.label?.at === "center";
   const deep = bank.c3 ?? bank.color;
   const mesh = [
     `radial-gradient(120% 90% at 12% 4%, color-mix(in srgb, ${bank.c2} 62%, transparent) 0%, transparent 58%)`,
@@ -82,30 +105,38 @@ export default function CreditCard({
       onMouseMove={onMove}
       onMouseLeave={onLeave}
       className={`cc ${tilt ? "tilt" : ""} flex flex-col ${size === "sm" ? "p-3" : "p-4"} ${className}`}
-      style={{ background: mesh, color: fg }}
+      style={{ background: skin ? skin.bg : mesh, color: fg }}
     >
+      {skin && <CardArt skin={skin} />}
       {size === "md" ? (
         <>
-          <div className="flex items-start justify-between gap-2">
-            <span className="cc-issuer min-w-0 truncate text-[13px] font-bold uppercase tracking-[0.16em]">
+          <div className="relative flex items-start justify-between gap-2">
+            <span className="cc-issuer min-w-0 truncate text-[13px] font-bold uppercase tracking-[0.16em]" style={shadow}>
               {bank.name}
             </span>
-            {contactless(18)}
+            <span className="flex min-w-0 items-start gap-2">
+              {labelOnTop && (
+                <span className={`min-w-0 truncate text-[10px] font-bold uppercase tracking-[0.14em] ${labelFont}`} style={labelInk}>
+                  {label}
+                </span>
+              )}
+              <span className="shrink-0">{contactless(18)}</span>
+            </span>
           </div>
-          <div className="mt-auto">
+          <div className="relative mt-auto">
             <span className="cc-chip">{chipContacts}</span>
             <p className="cc-pan emboss mt-[3.5%] font-mono font-semibold tracking-[0.14em]">
               <span style={{ opacity: 0.62 }}>••••&nbsp;••••&nbsp;••••</span>
-              <span className="cc-last4">&nbsp;{last4 ?? "0000"}</span>
+              <span className="cc-last4" style={shadow}>&nbsp;{last4 ?? "0000"}</span>
             </p>
             <div className="mt-2.5 flex items-end justify-between gap-3">
-              <p className="cc-label emboss min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.13em]">
+              <p className="cc-label emboss min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.13em]" style={ink}>
                 {name || label}
               </p>
-              {name && (
+              {name && !labelOnTop && (
                 <p
-                  className="min-w-0 shrink-0 truncate text-[9px] font-semibold uppercase tracking-[0.14em]"
-                  style={{ color: sub, maxWidth: "42%" }}
+                  className={`min-w-0 shrink-0 truncate text-[9px] font-semibold uppercase tracking-[0.14em] ${labelFont}`}
+                  style={{ color: skin?.label?.color ?? sub, maxWidth: "42%", ...shadow }}
                 >
                   {label}
                 </p>
@@ -115,27 +146,27 @@ export default function CreditCard({
         </>
       ) : (
         <>
-          <div className="flex items-start justify-between gap-2">
-            <span className="cc-issuer min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.13em]">
+          <div className="relative flex items-start justify-between gap-2">
+            <span className="cc-issuer min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.13em]" style={shadow}>
               {bank.name}
             </span>
             {contactless(14)}
           </div>
-          <div className="mt-auto flex items-end justify-between gap-2">
+          <div className="relative mt-auto flex items-end justify-between gap-2">
             <div className="min-w-0">
               <span className="cc-chip mb-1.5">{chipContacts}</span>
-              <p className="cc-label emboss truncate text-[12px] font-bold uppercase tracking-[0.08em] leading-tight">
+              <p className={`cc-label emboss truncate text-[12px] font-bold uppercase tracking-[0.08em] leading-tight ${labelFont}`} style={labelOnTop ? ink : labelInk}>
                 {label}
               </p>
             </div>
-            <span className="cc-last4 shrink-0 font-mono text-[12px] font-semibold tabular">
+            <span className="cc-last4 shrink-0 font-mono text-[12px] font-semibold tabular" style={shadow}>
               {last4 ? `•••• ${last4}` : "••••"}
             </span>
           </div>
         </>
       )}
-      <span className="cc-brushed" aria-hidden />
-      <span className="cc-guilloche" aria-hidden />
+      {(!skin || skin.finish === "metal") && <span className="cc-brushed" aria-hidden />}
+      {!skin && <span className="cc-guilloche" aria-hidden />}
       <span className="cc-specular" aria-hidden />
       <span className="cc-grain" aria-hidden />
       <span className="cc-sheen" />

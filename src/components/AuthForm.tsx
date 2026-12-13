@@ -51,17 +51,15 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col justify-center">
-      {/* The one place the mark is shown large: seen at every sign-in, so it is the one people remember. */}
-      <div className="rise mb-6 flex justify-center">
-        <span className="float rounded-[28px] shadow-2xl shadow-accent/30">
-          <Logo size={104} animate />
+      {/* The mark sits on the card's top edge, so it reads as part of the sign-in rather than floating above it. */}
+      <div key={shake} className={`card relative mt-14 px-6 pb-6 pt-16 ${shake ? "shake" : "rise"}`}>
+        <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 rounded-[30px] bg-bg p-1.5 shadow-2xl shadow-accent/25">
+          <Logo size={92} animate />
         </span>
-      </div>
-      <div key={shake} className={`card p-6 ${shake ? "shake" : "rise"}`}>
-        <h1 className="text-lg font-semibold tracking-tight">
+        <h1 className="text-center text-lg font-semibold tracking-tight">
           {isRegister ? "Create your account" : "Welcome back"}
         </h1>
-        <p className="text-xs text-muted">
+        <p className="text-center text-xs text-muted">
           {APP_NAME} {APP_BYLINE}
         </p>
         <p className="mt-2 text-sm text-ink2">

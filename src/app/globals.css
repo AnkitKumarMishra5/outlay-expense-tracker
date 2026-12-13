@@ -1480,10 +1480,90 @@ button[aria-busy="true"]:disabled {
 .illus-bar-4 { fill: color-mix(in srgb, var(--color-accent) 26%, transparent); }
 .illus-bar-tall { fill: var(--color-warn); opacity: 0.85; }
 
+.illus-bar-up { fill: var(--color-bad); opacity: 0.8; }
+
+.illus-trend {
+  stroke: var(--color-bad);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+/* Findings: each illustration plays a short loop on its own, offset so they never move in step. */
 @media (prefers-reduced-motion: no-preference) {
-  .illus-card:hover .illus-arc { animation: illus-spin 5s linear infinite; transform-origin: 60px 42px; }
-  .illus-card:hover .illus-bar-tall { animation: illus-rise 1.1s cubic-bezier(0.22, 1, 0.36, 1); }
-  .illus-card:hover .illus-badge-warn { animation: illus-pop 1.1s cubic-bezier(0.22, 1, 0.36, 1); }
+  .illus .illus-flag,
+  .illus .illus-flag-line { animation: illus-flag 4.2s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+  .illus .illus-badge,
+  .illus .illus-badge-mark { animation: illus-pop-loop 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: center; }
+  .illus .illus-arc { animation: illus-spin 6s linear infinite; transform-origin: 60px 42px; }
+  .illus .illus-dot { animation: illus-blink 3s ease-in-out infinite; }
+  .illus .illus-dot-2 { animation-delay: 1.5s; }
+  .illus .illus-bar { animation: illus-grow 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: bottom; }
+  .illus .illus-bar-2 { animation-delay: 0.12s; }
+  .illus .illus-bar-4 { animation-delay: 0.24s; }
+  .illus .illus-bar-tall,
+  .illus .illus-bar-up { animation: illus-grow-tall 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; transform-box: fill-box; transform-origin: bottom; }
+  .illus .illus-badge-warn { animation: illus-pop-loop 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; animation-delay: 0.5s; }
+  .illus .illus-trend { stroke-dasharray: 120; animation: illus-draw-loop 4.8s ease-out infinite; }
+  .illus .illus-trend-head { stroke-dasharray: 16; animation-name: illus-draw-head; }
+}
+
+@keyframes illus-flag { 0%, 15% { transform: scaleX(0.2); opacity: 0; } 35%, 85% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes illus-pop-loop { 0%, 30% { transform: scale(0.4); opacity: 0; } 45% { transform: scale(1.12); opacity: 1; } 55%, 88% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes illus-blink { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@keyframes illus-grow { 0% { transform: scaleY(0.15); } 25%, 90% { transform: none; } 100% { transform: scaleY(0.15); } }
+@keyframes illus-grow-tall { 0%, 10% { transform: scaleY(0.15); } 40%, 90% { transform: none; } 100% { transform: scaleY(0.15); } }
+@keyframes illus-draw-loop { 0%, 20% { stroke-dashoffset: 120; } 55%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes illus-draw-head { 0%, 50% { stroke-dashoffset: 16; } 62%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+
+/* How it works: four steps on one rail, vertical on phones and horizontal from tablets up. */
+.hw-flow { position: relative; display: grid; gap: 22px; }
+.hw-step { position: relative; display: flex; gap: 16px; align-items: flex-start; }
+.hw-node {
+  position: relative; z-index: 1; flex: none;
+  display: grid; place-items: center;
+  width: 52px; height: 52px; border-radius: 16px;
+  color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
+  box-shadow: 0 0 0 6px var(--color-bg);
+}
+.hw-num {
+  position: absolute; top: -7px; right: -7px;
+  display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 1;
+  color: #fff; background: var(--color-accent);
+}
+.hw-copy { padding-top: 4px; }
+.hw-rail {
+  position: absolute; left: 25px; top: 26px; bottom: 26px; width: 2px;
+  background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 35%, var(--color-line)) 0 6px, transparent 6px 11px);
+  overflow: hidden;
+}
+.hw-pulse {
+  position: absolute; left: 0; top: 0; width: 2px; height: 40%;
+  background: linear-gradient(transparent, var(--color-accent), transparent);
+  opacity: 0;
+}
+@media (min-width: 768px) {
+  .hw-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+  .hw-step { flex-direction: column; align-items: center; text-align: center; }
+  .hw-copy { padding-top: 0; max-width: 240px; }
+  .hw-rail { left: 12.5%; right: 12.5%; top: 25px; bottom: auto; width: auto; height: 2px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 35%, var(--color-line)) 0 6px, transparent 6px 11px); }
+  .hw-pulse { width: 30%; height: 2px; background: linear-gradient(90deg, transparent, var(--color-accent), transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hw-pulse { animation: hw-travel-y 6s ease-in-out infinite; }
+  .hw-node { animation: hw-light 6s ease-in-out infinite; animation-delay: calc(var(--i) * 1.5s); }
+  @media (min-width: 768px) { .hw-pulse { animation-name: hw-travel-x; } }
+}
+@keyframes hw-travel-y { 0% { transform: translateY(-100%); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translateY(250%); opacity: 0; } }
+@keyframes hw-travel-x { 0% { transform: translateX(-100%); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translateX(333%); opacity: 0; } }
+@keyframes hw-light {
+  0%, 22%, 100% { transform: none; box-shadow: 0 0 0 6px var(--color-bg); color: var(--color-accent); background: var(--color-surface); }
+  8% { transform: translateY(-3px) scale(1.06); box-shadow: 0 0 0 6px var(--color-bg), 0 8px 24px color-mix(in srgb, var(--color-accent) 35%, transparent); color: #fff; background: var(--color-accent); }
 }
 
 @keyframes illus-spin {

@@ -9,6 +9,7 @@ import DashboardView from "@/components/DashboardView";
 import type { CardStat } from "@/components/CardRail";
 import { billsByCard } from "@/lib/bills";
 import FindingIllustrations from "@/components/FindingIllustrations";
+import HowItWorks from "@/components/HowItWorks";
 import { INVITE_MAILTO } from "@/lib/developer";
 import { DEMO_CARDS } from "@/lib/demo";
 import { demoAnalytics, DEMO_MONTHS } from "@/lib/demoAnalytics";
@@ -16,24 +17,6 @@ import { monthTitle } from "@/lib/format";
 import { useReveal } from "@/lib/useReveal";
 import { useSignedIn } from "@/lib/signedIn";
 import { Analytics } from "@/lib/types";
-
-const STEPS = [
-  {
-    n: "01",
-    title: "Drop the PDFs in",
-    body: "A month of statements at once. Outlay derives each password from your name and date of birth, opens the file in memory, and works out which card it belongs to from the text on the page.",
-  },
-  {
-    n: "02",
-    title: "It checks the bank's arithmetic",
-    body: "Twelve checks per statement. Line items are added up and compared against the totals the bank printed, so a half-read statement announces itself instead of quietly skewing a year of numbers.",
-  },
-  {
-    n: "03",
-    title: "You get the picture above",
-    body: "Spend by card, category and month. A calendar carrying both daily spend and every payment due. Fees itemised, because those are the ones worth arguing about.",
-  },
-];
 
 export default function Landing() {
   // Someone already signed in does not need to be asked to sign in again.
@@ -87,13 +70,14 @@ export default function Landing() {
   return (
     <div className="space-y-16">
       <section className="pt-4 text-center">
-        <div className="rise mb-4 flex justify-center sm:mb-0" style={{ "--d": "0ms" } as React.CSSProperties}>
-          <span className="rounded-2xl shadow-lg shadow-accent/25">
-            <Logo size={56} animate />
+        <div className="rise flex justify-center" style={{ "--d": "0ms" } as React.CSSProperties}>
+          <span className="inline-flex items-center gap-2.5 rounded-full border border-line bg-surface py-1.5 pl-1.5 pr-4 text-xs font-medium text-ink2 shadow-lg shadow-accent/10">
+            <Logo size={30} animate />
+            Built for Indian credit card statements
           </span>
         </div>
         <h1
-          className="rise mx-auto max-w-3xl text-balance text-3xl font-semibold leading-tight tracking-tight sm:mt-5 sm:text-5xl"
+          className="rise mx-auto mt-5 max-w-3xl text-balance text-3xl font-semibold leading-tight tracking-tight sm:text-5xl"
           style={{ "--d": "60ms" } as React.CSSProperties}
         >
           Every card you hold, reconciled every month
@@ -200,14 +184,11 @@ export default function Landing() {
         </section>
       )}
 
-      <section ref={stepsRef} className="grid gap-4 md:grid-cols-3">
-        {STEPS.map((s, i) => (
-          <div key={s.n} data-reveal style={{ "--d": `${i * 90}ms` } as React.CSSProperties} className="card p-6">
-            <p className="text-xs font-medium tracking-[0.2em] text-accent">{s.n}</p>
-            <h3 className="mt-2 text-base font-medium">{s.title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-ink2">{s.body}</p>
-          </div>
-        ))}
+      <section ref={stepsRef} aria-labelledby="how-heading">
+        <h2 id="how-heading" className="mb-5 text-center text-xl font-semibold tracking-tight sm:text-2xl">
+          How it works
+        </h2>
+        <HowItWorks />
       </section>
 
       <section className="card overflow-hidden p-8 text-center sm:p-14">
