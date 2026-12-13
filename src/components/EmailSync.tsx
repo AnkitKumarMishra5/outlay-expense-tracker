@@ -49,9 +49,9 @@ interface Status {
   lastCheckedAt: string | null;
 }
 
-/** A run by hand: open, left for the script tab, watching for its check-in, or not seen in time. */
+/** A run by hand: steps shown, watching for the script's check-in, or not seen in time. */
 interface Run {
-  phase: "ready" | "away" | "looking" | "missed";
+  phase: "ready" | "looking" | "missed";
   since: string | null;
   count: number;
 }
@@ -326,7 +326,7 @@ function Path({ items }: { items: React.ReactNode[] }) {
 /** One illustrated step of running the script by hand. */
 function RunStep({ n, Icon, title, children }: { n: number; Icon: LucideIcon; title: string; children: React.ReactNode }) {
   return (
-    <li className="flex gap-2.5 rounded-lg bg-surface p-2.5 sm:flex-col sm:gap-2">
+    <li className="flex gap-2.5 rounded-lg bg-surface p-2.5">
       <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">
         <Icon size={17} aria-hidden />
         <span className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-accent text-[10px] font-semibold text-white">
@@ -335,7 +335,7 @@ function RunStep({ n, Icon, title, children }: { n: number; Icon: LucideIcon; ti
       </span>
       <div className="min-w-0 text-xs leading-5">
         <p className="font-medium text-ink">{title}</p>
-        <p className="text-ink2">{children}</p>
+        <div className="text-ink2">{children}</div>
       </div>
     </li>
   );
@@ -564,18 +564,8 @@ export default function EmailSync({
     return () => window.removeEventListener("focus", onFocus);
   }, [enabled, waitingForScript, checkConnection, load, onReceived]);
 
-  // Running the script by hand: leaving the tab arms it, coming back starts watching
-  // for the script's check-in, and the result is shown once it lands.
-  const runPhase = run?.phase;
-  useEffect(() => {
-    if (runPhase !== "ready" && runPhase !== "away") return;
-    const next = runPhase === "ready" ? "away" : "looking";
-    const on = () => setRun((r) => (r && r.phase === runPhase ? { ...r, phase: next } : r));
-    const event = runPhase === "ready" ? "blur" : "focus";
-    window.addEventListener(event, on);
-    return () => window.removeEventListener(event, on);
-  }, [runPhase]);
-
+  // Running the script by hand: once the user says it ran, watch for the script's
+  // check-in for a short while and show what it brought.
   useEffect(() => {
     if (!run || run.phase !== "looking") return;
     let stopped = false;
@@ -599,7 +589,7 @@ export default function EmailSync({
       }
       timer = setTimeout(look, 4000);
     };
-    timer = setTimeout(look, 800);
+    timer = setTimeout(look, 0);
     return () => {
       stopped = true;
       clearTimeout(timer);
@@ -1184,13 +1174,12 @@ export default function EmailSync({
 
       {run && (
         <div className="rise mt-3 rounded-xl border border-line bg-surface2/50 p-3">
-          <ol className="grid gap-2 sm:grid-cols-3">
+          <ol className="grid gap-2 sm:grid-cols-2">
             <RunStep n={1} Icon={TerminalSquare} title="Open your script">
               <a
                 href="https://script.google.com/home"
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => setRun((r) => (r && r.phase === "ready" ? { ...r, phase: "away" } : r))}
                 className="text-accent hover:underline"
               >
                 script.google.com
@@ -1200,29 +1189,35 @@ export default function EmailSync({
             <RunStep n={2} Icon={Play} title="Run syncStatements">
               Pick it next to <b>Debug</b>, then click <b>Run</b>
             </RunStep>
-            <RunStep n={3} Icon={MailCheck} title="Come back here">
-              Outlay spots the run and shows what arrived
+            <RunStep n={3} Icon={Clock} title="Wait for it to finish">
+              The log below the code says <b>Execution completed</b>
+            </RunStep>
+            <RunStep n={4} Icon={MailCheck} title="Come back and check">
+              <button
+                type="button"
+                onClick={() => {
+                  play("tick");
+                  setRun((r) => (r ? { ...r, phase: "looking" } : r));
+                }}
+                disabled={run.phase === "looking"}
+                className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-70"
+              >
+                {run.phase === "looking" ? (
+                  <Loader2 size={13} className="animate-spin" aria-hidden />
+                ) : (
+                  <RefreshCw size={13} aria-hidden />
+                )}
+                {run.phase === "looking" ? "Checking…" : run.phase === "missed" ? "Check again" : "Check for new statements"}
+              </button>
             </RunStep>
           </ol>
           <div className="mt-3 flex min-h-7 flex-wrap items-center gap-2 text-xs" role="status">
             {run.phase === "looking" ? (
-              <span className="inline-flex items-center gap-2 text-ink2">
-                <Loader2 size={14} className="animate-spin text-accent" aria-hidden />
-                Looking for your run. It usually takes under a minute.
-              </span>
+              <span className="text-ink2">Looking for your run. It can take up to a minute to show up.</span>
             ) : run.phase === "missed" ? (
-              <>
-                <span className="text-warn">
-                  No run seen yet. Check you clicked <b>Run</b> as your {mode === "main" ? "main" : "spare"} Gmail account.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRun((r) => (r ? { ...r, phase: "looking" } : r))}
-                  className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-0.5 text-ink2 hover:text-ink"
-                >
-                  <RefreshCw size={12} aria-hidden /> Look again
-                </button>
-              </>
+              <span className="text-warn">
+                No run seen yet. Check you clicked <b>Run</b> as your {mode === "main" ? "main" : "spare"} Gmail account.
+              </span>
             ) : (
               <span className="text-muted">No rush: Gmail also checks by itself twice a day.</span>
             )}

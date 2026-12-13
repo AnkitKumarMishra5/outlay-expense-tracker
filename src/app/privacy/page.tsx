@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/developer";
 
-export const metadata: Metadata = { title: "Privacy" };
+export const metadata: Metadata = {
+  title: "Privacy",
+  description:
+    "How Outlay handles your statements: encrypted at rest with a key per account, no analytics or third-party scripts, and nothing sent to an AI model except merchant names when you ask for a review.",
+  alternates: { canonical: "/privacy" },
+};
 
 const SECTIONS = [
   {
