@@ -13,6 +13,8 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/register",
   "/api/auth/session",
   "/api/auth/logout",
+  // Signs in with its own import token instead of a session.
+  "/api/inbound",
 ]);
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -51,7 +53,7 @@ export async function proxy(req: NextRequest) {
     }
     const url = req.nextUrl.clone();
     url.pathname = "/login";
-    url.search = `?next=${encodeURIComponent(pathname)}`;
+    url.search = `?next=${encodeURIComponent(pathname + req.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
 

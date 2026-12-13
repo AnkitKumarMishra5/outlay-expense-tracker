@@ -10,7 +10,7 @@ const SECTIONS = [
   },
   {
     h: "What is never stored",
-    p: "Statement PDFs are parsed in memory during the upload request and discarded. They are never written to disk. Full card numbers are never captured at all: a card is identified by an optional four digits you type yourself.",
+    p: "Uploaded statement PDFs are parsed in memory during the upload request and discarded. With email sync turned on, a statement that arrives by email is kept encrypted, with its email subject, sender and date, only until you import or dismiss it. Then all of that is deleted, and only a fingerprint of the file is kept so the same file is not imported twice. Full card numbers are never captured at all: a card is identified by an optional four digits you type yourself.",
   },
   {
     h: "What is encrypted",

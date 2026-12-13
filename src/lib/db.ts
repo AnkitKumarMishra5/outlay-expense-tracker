@@ -104,11 +104,37 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_txn_user_card ON transactions(user_id, card_id)`,
   `CREATE INDEX IF NOT EXISTS idx_stmt_user_card ON statements(user_id, card_id)`,
   `CREATE INDEX IF NOT EXISTS idx_cards_user ON cards(user_id)`,
+  // One import token per user, kept only as a hash.
+  `CREATE TABLE IF NOT EXISTS email_import (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    last_checked_at TEXT
+  )`,
+  // Statements that arrived by email and wait for review. The PDF is dropped
+  // once it is imported or dismissed; the hash stays so a resend is ignored.
+  `CREATE TABLE IF NOT EXISTS inbox_files (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sha256 TEXT NOT NULL,
+    filename_enc TEXT,
+    pdf_enc TEXT,
+    context_enc TEXT,
+    size INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','imported','dismissed')),
+    received_at TEXT NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_inbox_sha ON inbox_files(user_id, sha256)`,
 ];
 
 // CREATE TABLE IF NOT EXISTS is a no-op once a table exists, so every column added
 // after a database was first created must also be stated here.
 const MIGRATIONS = [
+  // When the user's mail script last looked for statements, found any or not.
+  `ALTER TABLE email_import ADD COLUMN IF NOT EXISTS last_checked_at TEXT`,
+  // The subject, sender and date of the email a statement came in, to tell statements apart before they are read.
+  `ALTER TABLE inbox_files ADD COLUMN IF NOT EXISTS context_enc TEXT`,
   `ALTER TABLE profile ADD COLUMN IF NOT EXISTS custom_patterns TEXT NOT NULL DEFAULT '[]'`,
   `ALTER TABLE cards ADD COLUMN IF NOT EXISTS last4_enc TEXT`,
   `ALTER TABLE cards ADD COLUMN IF NOT EXISTS first4_enc TEXT`,

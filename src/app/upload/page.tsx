@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BankBadge from "@/components/BankBadge";
@@ -10,6 +10,8 @@ import TxnTable from "@/components/TxnTable";
 import TxnEditor from "@/components/TxnEditor";
 import AiOverlay, { BotMark, OverlayCard } from "@/components/AiOverlay";
 import CategorySelect from "@/components/CategorySelect";
+import EmailSync from "@/components/EmailSync";
+import { Mail as MailIcon, Upload as UploadIcon } from "lucide-react";
 import { play } from "@/lib/sound";
 import type { AiChange, AiStatementResult } from "@/lib/aiReview";
 import { useToast } from "@/components/Toasts";
@@ -20,7 +22,6 @@ import { runChecks, sameStatement } from "@/lib/checks";
 import { useLock } from "@/lib/useLock";
 import type { Detection } from "@/lib/detect";
 import { CardRow, Check, ParsedTxn, StatementSummary } from "@/lib/types";
-
 
 interface Parsed {
   filename: string;
@@ -34,11 +35,43 @@ interface Parsed {
   checks: Check[];
 }
 
-type Status = "queued" | "working" | "ready" | "needs-card" | "needs-password" | "rejected" | "failed" | "ai" | "saved";
+type Status =
+  | "queued"
+  | "working"
+  | "ready"
+  | "needs-card"
+  | "needs-password"
+  | "rejected"
+  | "failed"
+  | "ai"
+  | "saved";
+
+/** "Today, 3:58 pm", "Yesterday, …" or "7 Dec, 3:58 pm", with the year when it is not this year. */
+function whenAdded(at: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 0) return `today, ${time}`;
+  if (days === 1) return `yesterday, ${time}`;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const date = d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  return `${date}, ${time}`;
+}
+
+/** "Axis Bank <cc@axis.bank.in>" → "Axis Bank"; a bare address stays as it is. */
+function senderName(from: string): string {
+  const name = from.replace(/<[^>]*>/, "").replace(/"/g, "").trim();
+  return name || from.replace(/[<>]/g, "").trim();
+}
 
 interface Item {
   id: string;
   file: File;
+  /** Where the file came from, and when: dropped in here, or received by email. */
+  source: "upload" | "email";
+  addedAt: number;
+  /** For a file that came by email: what the email said, to tell statements apart before they are read. */
+  email?: { subject: string | null; from: string | null; sentAt: string | null };
   status: Status;
   parsed?: Parsed;
   error?: string;
@@ -54,6 +87,9 @@ interface Item {
   aiTone?: "good" | "warn" | "bad";
   statementId?: string;
 }
+
+/** The URL is read once on load; switching tabs is tracked in state. */
+const noSubscribe = () => () => {};
 
 /** One file, however many times it is dropped. */
 const fileId = (f: File) => `${f.name}-${f.size}-${Math.round(f.lastModified)}`;
@@ -114,7 +150,9 @@ export default function Upload() {
   const [ai, setAi] = useState<AiInfo>({ configured: false, limit: 2 });
   const [aiProgress, setAiProgress] = useState<AiProgress | null>(null);
   const [aiOutcome, setAiOutcome] = useState<AiOutcome | null>(null);
-  const [decisions, setDecisions] = useState<Record<string, { keep: boolean; category: string }>>({});
+  const [decisions, setDecisions] = useState<
+    Record<string, { keep: boolean; category: string }>
+  >({});
   const [applied, setApplied] = useState<number | null>(null);
   const applying = useLock();
   const outcomeRef = useRef<HTMLDivElement>(null);
@@ -122,12 +160,47 @@ export default function Upload() {
   // The queue reads from here, not from the render it started in, so files
   // dropped while it runs are picked up instead of waiting for another click.
   const itemsRef = useRef<Item[]>([]);
-  itemsRef.current = items;
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   const reading = useRef(false);
   const adding = useLock();
+  const linkedTab = useSyncExternalStore(
+    noSubscribe,
+    () => new URLSearchParams(window.location.search).get("tab"),
+    () => null,
+  );
+  const [chosenTab, setChosenTab] = useState<"files" | "email" | null>(null);
+  /** Whether email sync is on; null until known. When it is on, the page opens on it. */
+  const [syncOn, setSyncOn] = useState<boolean | null>(null);
+  const tab =
+    chosenTab ??
+    (linkedTab === "email" || linkedTab === "files"
+      ? linkedTab
+      : syncOn === null
+        ? null
+        : syncOn
+          ? "email"
+          : "files");
+  /** Review items that came from the email inbox: item id to inbox id, so saving can close them there. */
+  const [inboxOf, setInboxOf] = useState<Record<string, string>>({});
+  /** Inbox files already pulled into the list, so checking again does not add them twice. */
+  const seenInbox = useRef(new Set<string>());
+  const [inboxCheck, setInboxCheck] = useState(0);
+
+  const switchTab = (next: "files" | "email") => {
+    setChosenTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
+  };
 
   useEffect(() => {
-    if (aiOutcome) outcomeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (aiOutcome)
+      outcomeRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
   }, [aiOutcome]);
 
   const loadCards = () =>
@@ -148,26 +221,99 @@ export default function Upload() {
     loadCards();
   }, []);
 
+  // Statements that arrived by email join the review list as if they had been
+  // dropped in, so they are read, checked and saved together with any others.
+  useEffect(() => {
+    void (async () => {
+      const d = await getJson<{
+        files: {
+          id: string;
+          filename: string;
+          receivedAt: string;
+          subject: string | null;
+          from: string | null;
+          sentAt: string | null;
+        }[];
+      }>("/api/inbox");
+      const opened: { file: File; inboxId: string; email: NonNullable<Item["email"]> }[] = [];
+      for (const f of d?.files ?? []) {
+        if (seenInbox.current.has(f.id)) continue;
+        seenInbox.current.add(f.id);
+        const res = await fetch(`/api/inbox/${f.id}`);
+        if (!res.ok) continue;
+        const file = new File([await res.blob()], f.filename, {
+          type: "application/pdf",
+          lastModified: Date.parse(f.receivedAt),
+        });
+        opened.push({ file, inboxId: f.id, email: { subject: f.subject, from: f.from, sentAt: f.sentAt } });
+      }
+      if (!opened.length) return;
+      setInboxOf((prev) => ({
+        ...prev,
+        ...Object.fromEntries(opened.map((o) => [fileId(o.file), o.inboxId])),
+      }));
+      setItems((prev) => {
+        const have = new Set(prev.map((i) => i.id));
+        const fresh = opened.filter((o) => !have.has(fileId(o.file)));
+        return [
+          ...prev,
+          ...fresh.map((o) => ({
+            id: fileId(o.file),
+            file: o.file,
+            source: "email" as const,
+            addedAt: o.file.lastModified,
+            email: o.email,
+            status: "queued" as Status,
+          })),
+        ];
+      });
+    })();
+  }, [inboxCheck]);
+
   function addFiles(list: FileList | File[] | null) {
     if (!list) return;
     const incoming = Array.from(list).filter(
-      (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
+      (f) =>
+        f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"),
     );
     const skipped = Array.from(list).length - incoming.length;
-    if (skipped > 0) toast.push(`${skipped} file(s) skipped`, { detail: "Only PDF statements are accepted.", tone: "warn" });
+    if (skipped > 0)
+      toast.push(`${skipped} file(s) skipped`, {
+        detail: "Only PDF statements are accepted.",
+        tone: "warn",
+      });
     if (!incoming.length) return;
     const have = new Set(items.map((i) => i.id));
-    const fresh = incoming.filter((f, k) => !have.has(fileId(f)) && incoming.findIndex((g) => fileId(g) === fileId(f)) === k);
+    const fresh = incoming.filter(
+      (f, k) =>
+        !have.has(fileId(f)) &&
+        incoming.findIndex((g) => fileId(g) === fileId(f)) === k,
+    );
     if (fresh.length < incoming.length) {
       const n = incoming.length - fresh.length;
-      toast.push(`${n} file${n === 1 ? " is" : "s are"} already in the list`, { detail: "The same file was added twice, so it is only read once.", tone: "warn" });
+      toast.push(`${n} file${n === 1 ? " is" : "s are"} already in the list`, {
+        detail: "The same file was added twice, so it is only read once.",
+        tone: "warn",
+      });
     }
     if (!fresh.length) return;
     play("drop");
-    setItems((prev) => [...prev, ...fresh.map((file) => ({ id: fileId(file), file, status: "queued" as Status }))]);
+    setItems((prev) => [
+      ...prev,
+      ...fresh.map((file) => ({
+        id: fileId(file),
+        file,
+        source: "upload" as const,
+        addedAt: Date.now(),
+        status: "queued" as Status,
+      })),
+    ]);
   }
 
-  async function parseOne(item: Item, overrides?: { password?: string }): Promise<Item> {
+  async function parseOne(
+    item: Item,
+    overrides?: { password?: string },
+  ): Promise<Item> {
     const form = new FormData();
     form.set("file", item.file);
     if (item.cardId) form.set("cardId", item.cardId);
@@ -176,16 +322,30 @@ export default function Upload() {
 
     let res: Response;
     try {
-      res = await fetch("/api/statements/parse", { method: "POST", body: form });
+      res = await fetch("/api/statements/parse", {
+        method: "POST",
+        body: form,
+      });
     } catch {
-      return { ...item, status: "failed", error: "The connection dropped while reading this file. Remove it and add it again to retry." };
+      return {
+        ...item,
+        status: "failed",
+        error:
+          "The connection dropped while reading this file. Remove it and add it again to retry.",
+      };
     }
     const data = await res.json().catch(() => null);
 
     if (!res.ok) {
-      if (data?.notAStatement) return { ...item, status: "rejected", error: data.error };
-      if (data?.needsPassword) return { ...item, status: "needs-password", error: data.error };
-      return { ...item, status: "failed", error: data?.error ?? "Could not read this file." };
+      if (data?.notAStatement)
+        return { ...item, status: "rejected", error: data.error };
+      if (data?.needsPassword)
+        return { ...item, status: "needs-password", error: data.error };
+      return {
+        ...item,
+        status: "failed",
+        error: data?.error ?? "Could not read this file.",
+      };
     }
     const parsed = data as Parsed;
     // Caught here rather than at save, where it would only say there is nothing to save.
@@ -204,7 +364,7 @@ export default function Upload() {
       ...item,
       parsed,
       cardId: item.cardId ?? parsed.matchedCardId ?? null,
-      status: item.cardId ?? parsed.matchedCardId ? "ready" : "needs-card",
+      status: (item.cardId ?? parsed.matchedCardId) ? "ready" : "needs-card",
     };
   }
 
@@ -212,18 +372,38 @@ export default function Upload() {
     setItems((prev) =>
       prev.map((i) => {
         if (i.id !== itemId || !i.parsed) return i;
-        const kept = i.parsed.checks.filter((c) => c.id === "continuity" || c.id === "already-saved");
+        const kept = i.parsed.checks.filter(
+          (c) => c.id === "continuity" || c.id === "already-saved",
+        );
         const parsed = { ...i.parsed, transactions: next };
         return {
           ...i,
-          parsed: { ...parsed, checks: [...runChecks({ parser: "heuristic", summary: parsed.summary, transactions: next }, []), ...kept], edited: true },
+          parsed: {
+            ...parsed,
+            checks: [
+              ...runChecks(
+                {
+                  parser: "heuristic",
+                  summary: parsed.summary,
+                  transactions: next,
+                },
+                [],
+              ),
+              ...kept,
+            ],
+            edited: true,
+          },
         };
-      })
+      }),
     );
   }
 
   function failedChecksum(checks: Check[]) {
-    return checks.some((c) => (c.id === "debit-tally" || c.id === "credit-tally") && c.status === "fail");
+    return checks.some(
+      (c) =>
+        (c.id === "debit-tally" || c.id === "credit-tally") &&
+        c.status === "fail",
+    );
   }
 
   /**
@@ -238,18 +418,26 @@ export default function Upload() {
     try {
       for (;;) {
         const next = itemsRef.current.find(
-          (i) => !tried.has(i.id) && (i.status === "queued" || also.includes(i.status))
+          (i) =>
+            !tried.has(i.id) &&
+            (i.status === "queued" || also.includes(i.status)),
         );
         if (!next) break;
         tried.add(next.id);
-        setItems((prev) => prev.map((i) => (i.id === next.id ? { ...i, status: "working" } : i)));
-        const done = await parseOne(next).catch(
-          (): Item => ({ ...next, status: "failed", error: "Could not read this file." })
+        setItems((prev) =>
+          prev.map((i) => (i.id === next.id ? { ...i, status: "working" } : i)),
         );
+        const done = await parseOne(next).catch((): Item => ({
+          ...next,
+          status: "failed",
+          error: "Could not read this file.",
+        }));
         play(done.parsed ? "read" : "error");
         // Kept if the list was cleared or the file removed mid-read.
         setItems((prev) => prev.map((i) => (i.id === next.id ? done : i)));
-        itemsRef.current = itemsRef.current.map((i) => (i.id === next.id ? done : i));
+        itemsRef.current = itemsRef.current.map((i) =>
+          i.id === next.id ? done : i,
+        );
       }
     } finally {
       reading.current = false;
@@ -263,12 +451,19 @@ export default function Upload() {
    */
   async function unlockWith(item: Item) {
     if (reading.current) return;
-    setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: "working" } : x)));
+    setItems((prev) =>
+      prev.map((x) => (x.id === item.id ? { ...x, status: "working" } : x)),
+    );
     const done = await parseOne(item, { password: item.password });
     play(done.parsed ? "read" : "error");
     setItems((prev) => prev.map((x) => (x.id === item.id ? done : x)));
-    itemsRef.current = itemsRef.current.map((x) => (x.id === item.id ? done : x));
-    if (done.status !== "needs-password" && itemsRef.current.some((x) => x.status === "needs-password")) {
+    itemsRef.current = itemsRef.current.map((x) =>
+      x.id === item.id ? done : x,
+    );
+    if (
+      done.status !== "needs-password" &&
+      itemsRef.current.some((x) => x.status === "needs-password")
+    ) {
       await runQueue();
     }
   }
@@ -276,11 +471,16 @@ export default function Upload() {
   /** Save the suggestions the reader kept. Nothing the AI proposed is written before this. */
   async function applySuggestions(changes: AiChange[]) {
     const picked = changes
-      .filter((ch) => decisions[ch.id]?.keep && decisions[ch.id].category !== ch.from)
+      .filter(
+        (ch) => decisions[ch.id]?.keep && decisions[ch.id].category !== ch.from,
+      )
       .map((ch) => ({ id: ch.id, category: decisions[ch.id].category }));
     if (!picked.length) {
       setApplied(0);
-      toast.push("Nothing applied", { detail: "Every suggestion was left out.", tone: "info" });
+      toast.push("Nothing applied", {
+        detail: "Every suggestion was left out.",
+        tone: "info",
+      });
       return;
     }
     const res = await fetch("/api/transactions/recategorize", {
@@ -294,13 +494,18 @@ export default function Upload() {
     }
     play("settle");
     setApplied(picked.length);
-    toast.push(`${picked.length} categor${picked.length === 1 ? "y" : "ies"} updated`, { tone: "good" });
+    toast.push(
+      `${picked.length} categor${picked.length === 1 ? "y" : "ies"} updated`,
+      { tone: "good" },
+    );
   }
 
   function suggestedName(d?: Parsed["detection"]): string {
     if (d?.productName) return d.productName;
     if (!d?.bankId) return "";
-    return d.last4 ? `${bankById(d.bankId).name} ${d.last4}` : `${bankById(d.bankId).name} card`;
+    return d.last4
+      ? `${bankById(d.bankId).name} ${d.last4}`
+      : `${bankById(d.bankId).name} card`;
   }
 
   function createCardFor(item: Item) {
@@ -310,15 +515,25 @@ export default function Upload() {
   async function addCard(item: Item) {
     const d = item.parsed?.detection;
     const bankId = item.newCardBank ?? d?.bankId ?? "other";
-    const label = item.newCardLabel?.trim() || suggestedName(d) || `${bankById(bankId).name} card`;
+    const label =
+      item.newCardLabel?.trim() ||
+      suggestedName(d) ||
+      `${bankById(bankId).name} card`;
     const res = await fetch("/api/cards", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bankId, cardLabel: label, last4: d?.last4 ?? undefined }),
+      body: JSON.stringify({
+        bankId,
+        cardLabel: label,
+        last4: d?.last4 ?? undefined,
+      }),
     }).catch(() => null);
     const data = await res?.json().catch(() => null);
     if (!res?.ok || !data?.id) {
-      toast.push("Could not add card", { detail: data?.error ?? "Check your connection and try again.", tone: "bad" });
+      toast.push("Could not add card", {
+        detail: data?.error ?? "Check your connection and try again.",
+        tone: "bad",
+      });
       return;
     }
     await loadCards();
@@ -326,15 +541,27 @@ export default function Upload() {
     // rather than each asking for a card of its own.
     const sameCard = (other: Item) => {
       const o = other.parsed?.detection;
-      if (other.id === item.id || other.status !== "needs-card" || !o?.bankId || o.bankId !== bankId) return false;
+      if (
+        other.id === item.id ||
+        other.status !== "needs-card" ||
+        !o?.bankId ||
+        o.bankId !== bankId
+      )
+        return false;
       return d?.last4 ? o.last4 === d.last4 : !o.last4;
     };
     const linked = itemsRef.current.filter(sameCard).length;
     setItems((prev) =>
-      prev.map((i) => (i.id === item.id || sameCard(i) ? { ...i, cardId: data.id, status: "ready" } : i))
+      prev.map((i) =>
+        i.id === item.id || sameCard(i)
+          ? { ...i, cardId: data.id, status: "ready" }
+          : i,
+      ),
     );
     toast.push("Card added", {
-      detail: linked ? `${label}, with ${linked} more statement${linked === 1 ? "" : "s"} from it` : label,
+      detail: linked
+        ? `${label}, with ${linked} more statement${linked === 1 ? "" : "s"} from it`
+        : label,
       tone: "good",
     });
   }
@@ -343,10 +570,16 @@ export default function Upload() {
     setBusy(true);
     setAiOutcome(null);
     let saved = 0;
-    const targets = items.filter((i) => i.status === "ready" && i.parsed && i.cardId && !duplicates.has(i.id));
+    const targets = items.filter(
+      (i) =>
+        i.status === "ready" && i.parsed && i.cardId && !duplicates.has(i.id),
+    );
     const patch = (id: string, next: Partial<Item>) =>
-      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...next } : i)));
-    const spentCopy = "This card has had both of its AI reviews this month, so the keyword categories were kept. They come back on the 1st.";
+      setItems((prev) =>
+        prev.map((i) => (i.id === id ? { ...i, ...next } : i)),
+      );
+    const spentCopy =
+      "This card has had both of its AI reviews this month, so the keyword categories were kept. They come back on the 1st.";
 
     // Save everything first. AI only ever looks at statements that are already kept.
     const review: { statementId: string; item: Item }[] = [];
@@ -354,7 +587,11 @@ export default function Upload() {
       const res = await fetch("/api/statements", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId: item.cardId, ...item.parsed, paid: item.settled ?? false }),
+        body: JSON.stringify({
+          cardId: item.cardId,
+          ...item.parsed,
+          paid: item.settled ?? false,
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -362,7 +599,14 @@ export default function Upload() {
         continue;
       }
       saved++;
-      const { id: statementId } = (await res.json().catch(() => ({}))) as { id?: string };
+      const { id: statementId } = (await res.json().catch(() => ({}))) as {
+        id?: string;
+      };
+      const inboxId = inboxOf[item.id];
+      if (inboxId)
+        void fetch(`/api/inbox/${inboxId}?outcome=imported`, {
+          method: "DELETE",
+        });
       if (wantsAi(item) && statementId && aiLeft(item.cardId) > 0) {
         review.push({ statementId, item });
         patch(item.id, { status: "ai", statementId });
@@ -377,7 +621,10 @@ export default function Upload() {
     }
     // With a review to follow, its outcome speaks for the save as well, so
     // the two do not land as a pair of toasts.
-    if (saved && !review.length) toast.push(`${saved} statement${saved === 1 ? "" : "s"} saved`, { tone: "good" });
+    if (saved && !review.length)
+      toast.push(`${saved} statement${saved === 1 ? "" : "s"} saved`, {
+        tone: "good",
+      });
     if (!review.length) {
       setBusy(false);
       if (saved) setTimeout(() => router.push("/statements"), 800);
@@ -390,12 +637,16 @@ export default function Upload() {
   /** The AI half of saving, kept apart so a failed review can be tried again without saving twice. */
   async function runReview(review: { statementId: string; item: Item }[]) {
     const patch = (id: string, next: Partial<Item>) =>
-      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...next } : i)));
-    const spentCopy = "This card has had both of its AI reviews this month, so the keyword categories were kept. They come back on the 1st.";
+      setItems((prev) =>
+        prev.map((i) => (i.id === id ? { ...i, ...next } : i)),
+      );
+    const spentCopy =
+      "This card has had both of its AI reviews this month, so the keyword categories were kept. They come back on the 1st.";
     setBusy(true);
     setAiOutcome(null);
     setApplied(null);
-    for (const x of review) patch(x.item.id, { status: "ai", aiNote: undefined, aiTone: undefined });
+    for (const x of review)
+      patch(x.item.id, { status: "ai", aiNote: undefined, aiTone: undefined });
 
     // One model call for the whole batch, one review off each card involved.
     play("scan");
@@ -405,7 +656,9 @@ export default function Upload() {
       .map((c) => ({ bankId: c.bank_id, label: c.card_label, last4: c.last4 }));
     setAiProgress({
       deck,
-      merchants: review.flatMap((r) => r.item.parsed!.transactions.map((t) => t.description)),
+      merchants: review.flatMap((r) =>
+        r.item.parsed!.transactions.map((t) => t.description),
+      ),
       statements: review.length,
       cards: new Set(review.map((r) => r.item.cardId)).size,
     });
@@ -418,13 +671,24 @@ export default function Upload() {
     setAiProgress(null);
     setBusy(false);
     if (body?.cards) {
-      setCards((prev) => prev.map((c) => (body.cards[c.id] ? { ...c, ai_used: body.cards[c.id].used } : c)));
+      setCards((prev) =>
+        prev.map((c) =>
+          body.cards[c.id] ? { ...c, ai_used: body.cards[c.id].used } : c,
+        ),
+      );
     }
     const byId = new Map(review.map((x) => [x.statementId, x.item]));
     if (!r.ok) {
-      const error = body.error ?? "The AI could not review these statements right now. Your categories are unchanged, and this did not use up a review.";
-      for (const x of review) patch(x.item.id, { status: "saved", aiTone: "warn", aiNote: error });
-      toast.push("Saved, but the AI review did not happen", { detail: error, tone: "warn", duration: 7000 });
+      const error =
+        body.error ??
+        "The AI could not review these statements right now. Your categories are unchanged, and this did not use up a review.";
+      for (const x of review)
+        patch(x.item.id, { status: "saved", aiTone: "warn", aiNote: error });
+      toast.push("Saved, but the AI review did not happen", {
+        detail: error,
+        tone: "warn",
+        duration: 7000,
+      });
       setAiOutcome({ statements: [], error, retry: review });
       return;
     }
@@ -444,7 +708,11 @@ export default function Upload() {
       });
     }
     setDecisions(
-      Object.fromEntries(results.flatMap((st) => st.changes.map((ch) => [ch.id, { keep: true, category: ch.to }])))
+      Object.fromEntries(
+        results.flatMap((st) =>
+          st.changes.map((ch) => [ch.id, { keep: true, category: ch.to }]),
+        ),
+      ),
     );
     setAiOutcome({
       statements: results.map((st) => ({
@@ -465,20 +733,35 @@ export default function Upload() {
     if (!item.parsed || !item.cardId || item.status === "saved") return;
     const saved =
       item.parsed.matchedCardId === item.cardId &&
-      item.parsed.checks.some((c) => c.id === "already-saved" && c.status === "fail");
+      item.parsed.checks.some(
+        (c) => c.id === "already-saved" && c.status === "fail",
+      );
     if (saved) {
-      duplicates.set(item.id, "This statement is already saved for this card, so it will be skipped.");
+      duplicates.set(
+        item.id,
+        "This statement is already saved for this card, so it will be skipped.",
+      );
       return;
     }
     const first = items
       .slice(0, i)
-      .find((o) => o.parsed && o.cardId === item.cardId && sameStatement(o.parsed.summary, item.parsed!.summary));
-    if (first) duplicates.set(item.id, `Same statement as “${first.file.name}” above, on the same card. It will be skipped.`);
+      .find(
+        (o) =>
+          o.parsed &&
+          o.cardId === item.cardId &&
+          sameStatement(o.parsed.summary, item.parsed!.summary),
+      );
+    if (first)
+      duplicates.set(
+        item.id,
+        `Same statement as “${first.file.name}” above, on the same card. It will be skipped.`,
+      );
   });
 
   const counts = {
     total: items.length,
-    ready: items.filter((i) => i.status === "ready" && !duplicates.has(i.id)).length,
+    ready: items.filter((i) => i.status === "ready" && !duplicates.has(i.id))
+      .length,
     duplicates: duplicates.size,
     needsCard: items.filter((i) => i.status === "needs-card").length,
     needsPassword: items.filter((i) => i.status === "needs-password").length,
@@ -487,62 +770,186 @@ export default function Upload() {
     saved: items.filter((i) => i.status === "saved").length,
   };
   const parsedCount = items.filter((i) => i.parsed).length;
-  const canParse = items.some((i) => i.status === "queued" || i.status === "needs-password");
+  const fromInboxIds = new Set(Object.keys(inboxOf));
+  const waitingFromEmail = items.filter(
+    (i) => fromInboxIds.has(i.id) && i.status !== "saved",
+  ).length;
+  const canParse = items.some(
+    (i) => i.status === "queued" || i.status === "needs-password",
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Upload statements</h1>
+        <h1 className="text-xl font-semibold tracking-tight">
+          Import statements
+        </h1>
         <p className="mt-1 text-sm text-ink2">
-          Drop one file or a whole month of them. Each statement is unlocked and read in memory, the card is identified
-          from the statement itself, and nothing is saved until you approve the batch.
+          Drop the PDFs in, or let them arrive by email. Each statement is
+          unlocked and read, the card is identified from the statement itself,
+          and nothing is saved until you approve it.
         </p>
       </div>
 
       <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          addFiles(e.dataTransfer.files);
-        }}
-        onClick={() => fileRef.current?.click()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            fileRef.current?.click();
-          }
-        }}
-        role="button"
-        tabIndex={0}
-        aria-label="Choose statement PDFs to upload"
-        className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed p-8 text-center outline-none transition-all duration-200 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 ${
-          dragOver ? "dropzone-active scale-[1.01] border-accent bg-accentSoft" : "border-line hover:border-muted"
-        }`}
+        role="tablist"
+        aria-label="How statements come in"
+        className="inline-flex rounded-xl border border-line bg-surface p-1"
       >
-        <p className="text-sm font-medium">Drop statement PDFs here, or click to browse</p>
-        <p className="text-xs text-muted">
-          Multiple files welcome. Password-protected files unlock automatically from your profile.
-        </p>
-        <input ref={fileRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+        {(
+          [
+            { value: "email", label: "Email sync", Icon: MailIcon },
+            { value: "files", label: "Upload files", Icon: UploadIcon },
+          ] as const
+        ).map(({ value, label, Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => switchTab(value)}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm transition-colors ${
+              tab === value
+                ? "bg-accent font-medium text-white shadow-sm"
+                : "text-ink2 hover:bg-surface2 hover:text-ink"
+            }`}
+          >
+            <Icon size={15} aria-hidden />
+            {label}
+            {value === "email" && syncOn && waitingFromEmail > 0 && (
+              <span
+                className={`grid h-[18px] min-w-[18px] place-items-center rounded-full px-1.5 text-[11px] font-semibold leading-none tabular ${
+                  tab === value
+                    ? "bg-white/25 text-white"
+                    : "bg-accent/15 text-accent"
+                }`}
+                aria-label={`${waitingFromEmail} waiting for review`}
+              >
+                {waitingFromEmail}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tab === null && <div className="card h-40 animate-pulse" aria-busy />}
+
+      <div className={tab === "email" ? "space-y-4" : "hidden"}>
+        {waitingFromEmail > 0 && (
+          <div className="rise flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-accent/40 bg-accentSoft px-4 py-3">
+            <MailIcon size={18} className="shrink-0 text-accent" aria-hidden />
+            <p className="min-w-0 flex-1 text-sm text-ink">
+              <b>
+                {waitingFromEmail} new statement
+                {waitingFromEmail === 1 ? "" : "s"}
+              </b>{" "}
+              {waitingFromEmail === 1 ? "is" : "are"} waiting in the review list
+              below.
+            </p>
+            <button
+              type="button"
+              onClick={() => switchTab("files")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink2 transition-colors hover:border-muted hover:text-ink"
+            >
+              <UploadIcon size={13} aria-hidden />
+              Add more files
+            </button>
+          </div>
+        )}
+        <EmailSync
+          onReceived={() => setInboxCheck((n) => n + 1)}
+          onStatus={setSyncOn}
+        />
+      </div>
+
+      <div className={tab === "files" ? "" : "hidden"}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            addFiles(e.dataTransfer.files);
+          }}
+          onClick={() => fileRef.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileRef.current?.click();
+            }
+          }}
+          role="button"
+          tabIndex={0}
+          aria-label="Choose statement PDFs to upload"
+          className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed p-8 text-center outline-none transition-all duration-200 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 ${
+            dragOver
+              ? "dropzone-active scale-[1.01] border-accent bg-accentSoft"
+              : "border-line hover:border-muted"
+          }`}
+        >
+          <p className="text-sm font-medium">
+            Drop statement PDFs here, or click to browse
+          </p>
+          <p className="text-xs text-muted">
+            Multiple files welcome. Password-protected files unlock
+            automatically from your profile.
+          </p>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/pdf"
+            multiple
+            hidden
+            onChange={(e) => addFiles(e.target.files)}
+          />
+        </div>
       </div>
 
       {items.length > 0 && (
         <div className="card rise p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <h2 className="text-sm font-medium text-ink2">Review ({items.length})</h2>
+            <h2 className="text-sm font-medium text-ink2">
+              Review ({items.length})
+            </h2>
             <div className="ml-auto flex flex-wrap gap-2 text-xs">
-              {counts.ready > 0 && <span className="rounded-md border border-good/40 bg-good/10 px-2 py-1 text-good">{counts.ready} ready</span>}
-              {counts.needsCard > 0 && <span className="rounded-md border border-warn/40 bg-warn/10 px-2 py-1 text-warn">{counts.needsCard} need a card</span>}
-              {counts.duplicates > 0 && <span className="rounded-md border border-bad/40 bg-bad/10 px-2 py-1 text-bad">{counts.duplicates} duplicate</span>}
-              {counts.needsPassword > 0 && <span className="rounded-md border border-warn/40 bg-warn/10 px-2 py-1 text-warn">{counts.needsPassword} need a password</span>}
-              {counts.failed > 0 && <span className="rounded-md border border-bad/40 bg-bad/10 px-2 py-1 text-bad">{counts.failed} failed</span>}
-              {counts.rejected > 0 && <span className="rounded-md border border-bad/40 bg-bad/10 px-2 py-1 text-bad">{counts.rejected} not a statement</span>}
-              {counts.saved > 0 && <span className="rounded-md border border-good/40 bg-good/10 px-2 py-1 text-good">{counts.saved} saved</span>}
+              {counts.ready > 0 && (
+                <span className="rounded-md border border-good/40 bg-good/10 px-2 py-1 text-good">
+                  {counts.ready} ready
+                </span>
+              )}
+              {counts.needsCard > 0 && (
+                <span className="rounded-md border border-warn/40 bg-warn/10 px-2 py-1 text-warn">
+                  {counts.needsCard} need a card
+                </span>
+              )}
+              {counts.duplicates > 0 && (
+                <span className="rounded-md border border-bad/40 bg-bad/10 px-2 py-1 text-bad">
+                  {counts.duplicates} duplicate
+                </span>
+              )}
+              {counts.needsPassword > 0 && (
+                <span className="rounded-md border border-warn/40 bg-warn/10 px-2 py-1 text-warn">
+                  {counts.needsPassword} need a password
+                </span>
+              )}
+              {counts.failed > 0 && (
+                <span className="rounded-md border border-bad/40 bg-bad/10 px-2 py-1 text-bad">
+                  {counts.failed} failed
+                </span>
+              )}
+              {counts.rejected > 0 && (
+                <span className="rounded-md border border-bad/40 bg-bad/10 px-2 py-1 text-bad">
+                  {counts.rejected} not a statement
+                </span>
+              )}
+              {counts.saved > 0 && (
+                <span className="rounded-md border border-good/40 bg-good/10 px-2 py-1 text-good">
+                  {counts.saved} saved
+                </span>
+              )}
             </div>
           </div>
 
@@ -554,16 +961,60 @@ export default function Upload() {
                 <li
                   key={item.id}
                   className="rise rounded-lg border border-line p-3"
-                  style={{ "--d": `${Math.min(i, 10) * 45}ms` } as React.CSSProperties}
+                  style={
+                    {
+                      "--d": `${Math.min(i, 10) * 45}ms`,
+                    } as React.CSSProperties
+                  }
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-md border px-2 py-0.5 text-[11px] ${STATUS_CLASS[item.status]}`}>
-                      {item.status === "working" ? <span className="spinner mr-1.5" /> : null}
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[11px] ${STATUS_CLASS[item.status]}`}
+                    >
+                      {item.status === "working" ? (
+                        <span className="spinner mr-1.5" />
+                      ) : null}
                       {STATUS_LABEL[item.status]}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm" title={item.file.name}>
-                      {item.file.name}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm" title={item.file.name}>
+                        {item.file.name}
+                      </p>
+                      {item.email?.subject && (
+                        <p className="truncate text-xs text-ink2" title={item.email.subject}>
+                          {item.email.subject}
+                        </p>
+                      )}
+                      <p
+                        className="mt-0.5 flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-muted"
+                        title={[
+                          item.email?.from && `From ${item.email.from}`,
+                          item.email?.sentAt &&
+                            `Emailed ${new Date(item.email.sentAt).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "medium" })}`,
+                          `${item.source === "email" ? "Received" : "Added"} ${new Date(item.addedAt).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "medium" })}`,
+                        ]
+                          .filter(Boolean)
+                          .join("\n")}
+                      >
+                        {item.source === "email" ? (
+                          <MailIcon size={12} strokeWidth={1.8} className="text-accent" aria-hidden />
+                        ) : (
+                          <UploadIcon size={12} strokeWidth={1.8} aria-hidden />
+                        )}
+                        {item.source === "email" ? "By email" : "Uploaded"}
+                        {item.email?.from && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span className="min-w-0 truncate">{senderName(item.email.from)}</span>
+                          </>
+                        )}
+                        <span aria-hidden>·</span>
+                        <span className="tabular">
+                          {item.source === "email" ? "received " : ""}
+                          {whenAdded(item.addedAt)}
+                        </span>
+                      </p>
+                    </div>
                     {item.parsed && (
                       // The amount the bill comes to is the headline figure on
                       // the statement, so it is the headline figure here too.
@@ -577,37 +1028,74 @@ export default function Upload() {
                             : inr(
                                 item.parsed.transactions
                                   .filter((t) => t.type === "debit")
-                                  .reduce((a, t) => a + t.amount, 0)
+                                  .reduce((a, t) => a + t.amount, 0),
                               )}
                         </span>
                         <span className="text-[11px] text-muted">
-                          {item.parsed.summary.totalDue != null ? "due" : "spends"}
+                          {item.parsed.summary.totalDue != null
+                            ? "due"
+                            : "spends"}
                         </span>
                       </span>
                     )}
                     <button
                       onClick={() => {
                         play("delete");
-                        setItems((prev) => prev.filter((x) => x.id !== item.id));
+                        setItems((prev) =>
+                          prev.filter((x) => x.id !== item.id),
+                        );
+                        // An emailed statement taken off the list is dismissed, so it does not come back.
+                        const inboxId = inboxOf[item.id];
+                        if (inboxId)
+                          void fetch(
+                            `/api/inbox/${inboxId}?outcome=dismissed`,
+                            { method: "DELETE" },
+                          );
                       }}
-                      aria-label={`Remove ${item.file.name}`}
+                      aria-label={
+                        fromInboxIds.has(item.id)
+                          ? `Dismiss emailed ${item.file.name}`
+                          : `Remove ${item.file.name}`
+                      }
+                      title={
+                        fromInboxIds.has(item.id)
+                          ? "Dismiss this emailed statement"
+                          : "Remove"
+                      }
                       className="rounded p-1 text-muted hover:text-bad"
                     >
-                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-                        <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        aria-hidden
+                      >
+                        <path
+                          d="M3 3l10 10M13 3L3 13"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        />
                       </svg>
                     </button>
                   </div>
 
-                  {item.error && <p className="mt-1.5 text-xs text-bad">{item.error}</p>}
+                  {item.error && (
+                    <p className="mt-1.5 text-xs text-bad">{item.error}</p>
+                  )}
                   {duplicates.has(item.id) && (
                     <p className="mt-2 flex flex-wrap items-baseline gap-x-2 rounded-md border border-bad/40 bg-bad/10 px-2.5 py-1.5 text-xs">
                       <span className="font-medium text-bad">Duplicate</span>
-                      <span className="text-ink2">{duplicates.get(item.id)}</span>
+                      <span className="text-ink2">
+                        {duplicates.get(item.id)}
+                      </span>
                     </p>
                   )}
                   {item.aiNote && (
-                    <p className={`mt-1.5 text-xs ${item.aiTone === "good" ? "text-good" : item.aiTone === "bad" ? "text-bad" : "text-warn"}`}>
+                    <p
+                      className={`mt-1.5 text-xs ${item.aiTone === "good" ? "text-good" : item.aiTone === "bad" ? "text-bad" : "text-warn"}`}
+                    >
                       {item.aiNote}
                     </p>
                   )}
@@ -618,7 +1106,13 @@ export default function Upload() {
                         type="password"
                         placeholder="Statement password"
                         onChange={(e) =>
-                          setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, password: e.target.value } : x)))
+                          setItems((prev) =>
+                            prev.map((x) =>
+                              x.id === item.id
+                                ? { ...x, password: e.target.value }
+                                : x,
+                            ),
+                          )
                         }
                         className="w-56 rounded-lg border border-line bg-surface2 px-3 py-1.5 text-sm outline-none focus:border-accent"
                       />
@@ -632,222 +1126,338 @@ export default function Upload() {
                     </div>
                   )}
 
-                  {(item.status === "needs-card" || item.status === "ready") && item.parsed && (
-                    <div className="mt-2 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {card ? (
-                          <span className="flex min-w-0 items-center gap-2 text-xs">
-                            <BankBadge bankId={card.bank_id} size={26} />
-                            <span className="min-w-0">
-                              <span className="block truncate text-ink">
-                                {card.card_label}
-                                {card.last4 && <span className="ml-1.5 text-muted tabular">•••• {card.last4}</span>}
-                              </span>
-                              {d?.confidence === "high" && item.parsed.matchedCardId === card.id && (
-                                <span className="block text-[10px] text-good">matched from the statement</span>
-                              )}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="text-xs text-warn">
-                            {item.parsed.matchNote ??
-                              (d?.bankName
-                                ? `${d.bankName}${d.last4 ? ` ending ${d.last4}` : ""} is not one of your cards yet`
-                                : "This statement's card could not be identified")}
-                          </span>
-                        )}
-                        <button
-                          onClick={() => setExpanded(expanded === item.id ? null : item.id)}
-                          className="ml-auto rounded-lg border border-line px-2.5 py-1 text-xs text-ink2 hover:border-muted"
-                        >
-                          {expanded === item.id ? "Hide detail" : "Review detail"}
-                        </button>
-                      </div>
-
-                      {card ? (
-                        <div className="space-y-1.5">
-                          <button
-                            onClick={() => setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, linking: true, cardId: null, status: "needs-card" } : x)))}
-                            className="text-xs text-accent hover:underline"
-                          >
-                            Wrong card? Choose a different one
-                          </button>
-                          {(() => {
-                            const due = item.parsed.summary.dueDate;
-                            return (
-                            <label
-                              className={`flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-2 text-xs ${
-                                due ? "border-line text-ink2" : "border-warn/40 bg-warn/10 text-warn"
-                              }`}
-                            >
-                              <span>
-                                {due
-                                  ? "Payment due date, as read off the statement. Correct it here if it looks wrong."
-                                  : "No payment due date was printed where Outlay could read it. Add it so this bill can be tracked."}
-                              </span>
-                              <input
-                                type="date"
-                                aria-label="Payment due date"
-                                value={item.parsed.summary.dueDate ?? ""}
-                                onChange={(e) => {
-                                  const dueDate = e.target.value || undefined;
-                                  setItems((prev) =>
-                                    prev.map((x) =>
-                                      x.id === item.id && x.parsed
-                                        ? { ...x, parsed: { ...x.parsed, summary: { ...x.parsed.summary, dueDate } } }
-                                        : x
-                                    )
-                                  );
-                                }}
-                                className="rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-                              />
-                            </label>
-                            );
-                          })()}
-                          {ai.configured && item.cardId && (
-                            aiLeft(item.cardId) > 0 ? (
-                              <label className="flex cursor-pointer flex-wrap items-center gap-2 text-xs text-ink2">
-                                <input
-                                  type="checkbox"
-                                  checked={item.useAi ?? true}
-                                  onChange={(e) =>
-                                    setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, useAi: e.target.checked } : x)))
-                                  }
-                                />
-                                Review the categories with AI after saving
-                                <span className="text-muted">
-                                  {aiLeft(item.cardId)} of {ai.limit} AI reviews left for this card this month
-                                </span>
-                              </label>
-                            ) : (
-                              <p className="text-xs text-muted">
-                                This card has had both of its AI reviews this month, so the keyword categories will be kept.
-                                They come back on the 1st.
-                              </p>
-                            )
-                          )}
-                        </div>
-                      ) : item.linking || !d?.bankId ? (
+                  {(item.status === "needs-card" || item.status === "ready") &&
+                    item.parsed && (
+                      <div className="mt-2 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            value={item.cardId ?? ""}
-                            onChange={(e) =>
-                              setItems((prev) =>
-                                prev.map((x) =>
-                                  x.id === item.id
-                                    ? { ...x, cardId: e.target.value || null, status: e.target.value ? "ready" : "needs-card", linking: !e.target.value }
-                                    : x
-                                )
-                              )
+                          {card ? (
+                            <span className="flex min-w-0 items-center gap-2 text-xs">
+                              <BankBadge bankId={card.bank_id} size={26} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-ink">
+                                  {card.card_label}
+                                  {card.last4 && (
+                                    <span className="ml-1.5 text-muted tabular">
+                                      •••• {card.last4}
+                                    </span>
+                                  )}
+                                </span>
+                                {d?.confidence === "high" &&
+                                  item.parsed.matchedCardId === card.id && (
+                                    <span className="block text-[10px] text-good">
+                                      matched from the statement
+                                    </span>
+                                  )}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-warn">
+                              {item.parsed.matchNote ??
+                                (d?.bankName
+                                  ? `${d.bankName}${d.last4 ? ` ending ${d.last4}` : ""} is not one of your cards yet`
+                                  : "This statement's card could not be identified")}
+                            </span>
+                          )}
+                          <button
+                            onClick={() =>
+                              setExpanded(expanded === item.id ? null : item.id)
                             }
-                            className="max-w-[18rem] rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink2 outline-none focus:border-accent"
-                            aria-label="Card for this statement"
+                            className="ml-auto rounded-lg border border-line px-2.5 py-1 text-xs text-ink2 hover:border-muted"
                           >
-                            <option value="">Choose one of your cards</option>
-                            {cards.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.bank_name} · {c.card_label}
-                                {c.last4 ? ` · ${c.last4}` : ""}
-                              </option>
-                            ))}
-                          </select>
-                          {!d?.bankId && (
-                            <>
-                              <span className="text-xs text-muted">or add it as</span>
-                              <select
-                                value={item.newCardBank ?? "other"}
-                                onChange={(e) =>
-                                  setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, newCardBank: e.target.value } : x)))
-                                }
-                                aria-label="Issuer for the new card"
-                                className="rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink2 outline-none focus:border-accent"
-                              >
-                                {BANKS.map((b) => (
-                                  <option key={b.id} value={b.id}>
-                                    {b.name}
-                                  </option>
-                                ))}
-                              </select>
-                              <input
-                                value={item.newCardLabel ?? suggestedName(d)}
-                                placeholder="Card name"
-                                onChange={(e) =>
-                                  setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, newCardLabel: e.target.value } : x)))
-                                }
-                                aria-label="Name for the new card"
-                                className="w-40 rounded-lg border border-line bg-surface2 px-2 py-1 text-xs outline-none focus:border-accent"
-                              />
-                            </>
-                          )}
-                          {!d?.bankId && item.newCardLabel?.trim() && (
-                            <button
-                              onClick={() => createCardFor(item)}
-                              disabled={adding.isPending(item.id)}
-                              aria-busy={adding.isPending(item.id)}
-                              className="rounded-lg border border-accent bg-accentSoft px-2.5 py-1 text-xs text-accent disabled:opacity-60"
-                            >
-                              {adding.isPending(item.id) ? <><span className="spinner mr-1.5" />Adding…</> : "Add it"}
-                            </button>
-                          )}
-                          {d?.bankId && (
+                            {expanded === item.id
+                              ? "Hide detail"
+                              : "Review detail"}
+                          </button>
+                        </div>
+
+                        {card ? (
+                          <div className="space-y-1.5">
                             <button
                               onClick={() =>
                                 setItems((prev) =>
                                   prev.map((x) =>
-                                    x.id === item.id ? { ...x, linking: false, cardId: null, status: "needs-card" } : x
-                                  )
+                                    x.id === item.id
+                                      ? {
+                                          ...x,
+                                          linking: true,
+                                          cardId: null,
+                                          status: "needs-card",
+                                        }
+                                      : x,
+                                  ),
                                 )
                               }
                               className="text-xs text-accent hover:underline"
                             >
-                              Back to adding it
+                              Wrong card? Choose a different one
                             </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            value={item.newCardBank ?? d.bankId ?? "other"}
-                            onChange={(e) =>
-                              setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, newCardBank: e.target.value } : x)))
-                            }
-                            aria-label="Issuer for the new card"
-                            className="rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink2 outline-none focus:border-accent"
-                          >
-                            {BANKS.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {b.name}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            value={item.newCardLabel ?? suggestedName(d)}
-                            onChange={(e) =>
-                              setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, newCardLabel: e.target.value } : x)))
-                            }
-                            placeholder="Card name"
-                            aria-label="Name for the new card"
-                            className="w-40 rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-                          />
-                          <button
-                            onClick={() => createCardFor(item)}
-                            disabled={adding.isPending(item.id) || !(item.newCardLabel ?? suggestedName(d)).trim()}
-                            aria-busy={adding.isPending(item.id)}
-                            className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
-                          >
-                            {adding.isPending(item.id) ? <><span className="spinner mr-1.5" />Adding…</> : "Add this card"}
-                          </button>
-                          <span className="text-xs text-muted">or</span>
-                          <button
-                            onClick={() => setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, linking: true } : x)))}
-                            className="text-xs text-accent hover:underline"
-                          >
-                            it is a card I already added
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                            {(() => {
+                              const due = item.parsed.summary.dueDate;
+                              return (
+                                <label
+                                  className={`flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+                                    due
+                                      ? "border-line text-ink2"
+                                      : "border-warn/40 bg-warn/10 text-warn"
+                                  }`}
+                                >
+                                  <span>
+                                    {due
+                                      ? "Payment due date, as read off the statement. Correct it here if it looks wrong."
+                                      : "No payment due date was printed where Outlay could read it. Add it so this bill can be tracked."}
+                                  </span>
+                                  <input
+                                    type="date"
+                                    aria-label="Payment due date"
+                                    value={item.parsed.summary.dueDate ?? ""}
+                                    onChange={(e) => {
+                                      const dueDate =
+                                        e.target.value || undefined;
+                                      setItems((prev) =>
+                                        prev.map((x) =>
+                                          x.id === item.id && x.parsed
+                                            ? {
+                                                ...x,
+                                                parsed: {
+                                                  ...x.parsed,
+                                                  summary: {
+                                                    ...x.parsed.summary,
+                                                    dueDate,
+                                                  },
+                                                },
+                                              }
+                                            : x,
+                                        ),
+                                      );
+                                    }}
+                                    className="rounded-md border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+                                  />
+                                </label>
+                              );
+                            })()}
+                            {ai.configured &&
+                              item.cardId &&
+                              (aiLeft(item.cardId) > 0 ? (
+                                <label className="flex cursor-pointer flex-wrap items-center gap-2 text-xs text-ink2">
+                                  <input
+                                    type="checkbox"
+                                    checked={item.useAi ?? true}
+                                    onChange={(e) =>
+                                      setItems((prev) =>
+                                        prev.map((x) =>
+                                          x.id === item.id
+                                            ? { ...x, useAi: e.target.checked }
+                                            : x,
+                                        ),
+                                      )
+                                    }
+                                  />
+                                  Review the categories with AI after saving
+                                  <span className="text-muted">
+                                    {aiLeft(item.cardId)} of {ai.limit} AI
+                                    reviews left for this card this month
+                                  </span>
+                                </label>
+                              ) : (
+                                <p className="text-xs text-muted">
+                                  This card has had both of its AI reviews this
+                                  month, so the keyword categories will be kept.
+                                  They come back on the 1st.
+                                </p>
+                              ))}
+                          </div>
+                        ) : item.linking || !d?.bankId ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={item.cardId ?? ""}
+                              onChange={(e) =>
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? {
+                                          ...x,
+                                          cardId: e.target.value || null,
+                                          status: e.target.value
+                                            ? "ready"
+                                            : "needs-card",
+                                          linking: !e.target.value,
+                                        }
+                                      : x,
+                                  ),
+                                )
+                              }
+                              className="max-w-[18rem] rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink2 outline-none focus:border-accent"
+                              aria-label="Card for this statement"
+                            >
+                              <option value="">Choose one of your cards</option>
+                              {cards.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.bank_name} · {c.card_label}
+                                  {c.last4 ? ` · ${c.last4}` : ""}
+                                </option>
+                              ))}
+                            </select>
+                            {!d?.bankId && (
+                              <>
+                                <span className="text-xs text-muted">
+                                  or add it as
+                                </span>
+                                <select
+                                  value={item.newCardBank ?? "other"}
+                                  onChange={(e) =>
+                                    setItems((prev) =>
+                                      prev.map((x) =>
+                                        x.id === item.id
+                                          ? {
+                                              ...x,
+                                              newCardBank: e.target.value,
+                                            }
+                                          : x,
+                                      ),
+                                    )
+                                  }
+                                  aria-label="Issuer for the new card"
+                                  className="rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink2 outline-none focus:border-accent"
+                                >
+                                  {BANKS.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                      {b.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  value={item.newCardLabel ?? suggestedName(d)}
+                                  placeholder="Card name"
+                                  onChange={(e) =>
+                                    setItems((prev) =>
+                                      prev.map((x) =>
+                                        x.id === item.id
+                                          ? {
+                                              ...x,
+                                              newCardLabel: e.target.value,
+                                            }
+                                          : x,
+                                      ),
+                                    )
+                                  }
+                                  aria-label="Name for the new card"
+                                  className="w-40 rounded-lg border border-line bg-surface2 px-2 py-1 text-xs outline-none focus:border-accent"
+                                />
+                              </>
+                            )}
+                            {!d?.bankId && item.newCardLabel?.trim() && (
+                              <button
+                                onClick={() => createCardFor(item)}
+                                disabled={adding.isPending(item.id)}
+                                aria-busy={adding.isPending(item.id)}
+                                className="rounded-lg border border-accent bg-accentSoft px-2.5 py-1 text-xs text-accent disabled:opacity-60"
+                              >
+                                {adding.isPending(item.id) ? (
+                                  <>
+                                    <span className="spinner mr-1.5" />
+                                    Adding…
+                                  </>
+                                ) : (
+                                  "Add it"
+                                )}
+                              </button>
+                            )}
+                            {d?.bankId && (
+                              <button
+                                onClick={() =>
+                                  setItems((prev) =>
+                                    prev.map((x) =>
+                                      x.id === item.id
+                                        ? {
+                                            ...x,
+                                            linking: false,
+                                            cardId: null,
+                                            status: "needs-card",
+                                          }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                                className="text-xs text-accent hover:underline"
+                              >
+                                Back to adding it
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={item.newCardBank ?? d.bankId ?? "other"}
+                              onChange={(e) =>
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, newCardBank: e.target.value }
+                                      : x,
+                                  ),
+                                )
+                              }
+                              aria-label="Issuer for the new card"
+                              className="rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink2 outline-none focus:border-accent"
+                            >
+                              {BANKS.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.name}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              value={item.newCardLabel ?? suggestedName(d)}
+                              onChange={(e) =>
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, newCardLabel: e.target.value }
+                                      : x,
+                                  ),
+                                )
+                              }
+                              placeholder="Card name"
+                              aria-label="Name for the new card"
+                              className="w-40 rounded-lg border border-line bg-surface2 px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+                            />
+                            <button
+                              onClick={() => createCardFor(item)}
+                              disabled={
+                                adding.isPending(item.id) ||
+                                !(item.newCardLabel ?? suggestedName(d)).trim()
+                              }
+                              aria-busy={adding.isPending(item.id)}
+                              className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
+                            >
+                              {adding.isPending(item.id) ? (
+                                <>
+                                  <span className="spinner mr-1.5" />
+                                  Adding…
+                                </>
+                              ) : (
+                                "Add this card"
+                              )}
+                            </button>
+                            <span className="text-xs text-muted">or</span>
+                            <button
+                              onClick={() =>
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, linking: true }
+                                      : x,
+                                  ),
+                                )
+                              }
+                              className="text-xs text-accent hover:underline"
+                            >
+                              it is a card I already added
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                   {expanded === item.id && item.parsed && (
                     <div className="rise mt-3 space-y-3 border-t border-line pt-3">
@@ -867,11 +1477,19 @@ export default function Upload() {
                               type="checkbox"
                               checked={item.settled ?? false}
                               onChange={(e) =>
-                                setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, settled: e.target.checked } : x)))
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, settled: e.target.checked }
+                                      : x,
+                                  ),
+                                )
                               }
                             />
                             This bill is already settled
-                            <span className="text-muted">so it stops appearing as due</span>
+                            <span className="text-muted">
+                              so it stops appearing as due
+                            </span>
                           </label>
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-xs text-muted">
@@ -908,7 +1526,14 @@ export default function Upload() {
               disabled={busy || !canParse}
               className={`rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 ${busy ? "btn-busy disabled:opacity-90" : ""}`}
             >
-              {busy ? <><span className="spinner mr-2" />Reading…</> : `Read ${items.filter((i) => i.status === "queued").length || ""} file(s)`}
+              {busy ? (
+                <>
+                  <span className="spinner mr-2" />
+                  Reading…
+                </>
+              ) : (
+                `Read ${items.filter((i) => i.status === "queued").length || ""} file(s)`
+              )}
             </button>
             <button
               onClick={saveAll}
@@ -927,8 +1552,9 @@ export default function Upload() {
           </div>
           {parsedCount > 0 && (
             <p className="mt-3 text-xs text-muted">
-              Cards are identified from the issuer name and masked digits printed on each statement. Anything unmatched
-              waits here for you rather than being guessed.
+              Cards are identified from the issuer name and masked digits
+              printed on each statement. Anything unmatched waits here for you
+              rather than being guessed.
             </p>
           )}
         </div>
@@ -959,32 +1585,50 @@ export default function Upload() {
               {aiOutcome.error
                 ? aiOutcome.error
                 : (() => {
-                    const reviewed = aiOutcome.statements.reduce((a, s) => a + s.reviewed, 0);
-                    const suggested = aiOutcome.statements.reduce((a, s) => a + s.suggested, 0);
-                    const files = aiOutcome.statements.filter((s) => !s.skipped).length;
+                    const reviewed = aiOutcome.statements.reduce(
+                      (a, s) => a + s.reviewed,
+                      0,
+                    );
+                    const suggested = aiOutcome.statements.reduce(
+                      (a, s) => a + s.suggested,
+                      0,
+                    );
+                    const files = aiOutcome.statements.filter(
+                      (s) => !s.skipped,
+                    ).length;
                     const across = `across ${files} statement${files === 1 ? "" : "s"}`;
-                    if (suggested === 0) return `Looked at all ${reviewed} categories ${across}. They were already right.`;
-                    if (applied !== null) return `Applied ${applied} of ${suggested} suggested changes ${across}.`;
+                    if (suggested === 0)
+                      return `Looked at all ${reviewed} categories ${across}. They were already right.`;
+                    if (applied !== null)
+                      return `Applied ${applied} of ${suggested} suggested changes ${across}.`;
                     return `Read ${reviewed} categories ${across} and suggests ${suggested} change${suggested === 1 ? "" : "s"}. Nothing is saved until you apply.`;
                   })()}
             </p>
           </div>
 
-          {aiOutcome.statements.some((s) => s.changes.length > 0 || s.skipped) && (
+          {aiOutcome.statements.some(
+            (s) => s.changes.length > 0 || s.skipped,
+          ) && (
             <div className="mt-3 space-y-3">
               {aiOutcome.statements
                 .filter((s) => s.changes.length > 0 || s.skipped)
                 .map((s) => (
                   <div key={s.id} className="rounded-lg border border-line p-3">
                     <p className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="truncate text-ink" title={s.file}>{s.file}</span>
+                      <span className="truncate text-ink" title={s.file}>
+                        {s.file}
+                      </span>
                       {s.card && (
                         <span className="text-muted">
                           {s.card.card_label} •••• {s.card.last4 ?? "????"}
                         </span>
                       )}
-                      <span className={`ml-auto ${s.skipped ? "text-warn" : "text-good"}`}>
-                        {s.skipped ? "AI reviews for this card are used this month" : `${s.suggested} of ${s.reviewed} to change`}
+                      <span
+                        className={`ml-auto ${s.skipped ? "text-warn" : "text-good"}`}
+                      >
+                        {s.skipped
+                          ? "AI reviews for this card are used this month"
+                          : `${s.suggested} of ${s.reviewed} to change`}
                       </span>
                     </p>
                     {s.changes.length > 0 && (
@@ -995,23 +1639,47 @@ export default function Upload() {
                             className={`ai-change-row flex flex-wrap items-center gap-2 rounded-md bg-surface2 px-2.5 py-1.5 text-xs ${
                               decisions[ch.id]?.keep ? "" : "opacity-50"
                             }`}
-                            style={{ "--d": `${Math.min(i, 12) * 40}ms` } as React.CSSProperties}
+                            style={
+                              {
+                                "--d": `${Math.min(i, 12) * 40}ms`,
+                              } as React.CSSProperties
+                            }
                           >
                             <input
                               type="checkbox"
                               checked={decisions[ch.id]?.keep ?? false}
                               disabled={applied !== null}
                               onChange={(e) =>
-                                setDecisions((prev) => ({ ...prev, [ch.id]: { ...prev[ch.id], keep: e.target.checked } }))
+                                setDecisions((prev) => ({
+                                  ...prev,
+                                  [ch.id]: {
+                                    ...prev[ch.id],
+                                    keep: e.target.checked,
+                                  },
+                                }))
                               }
                               aria-label={`Apply the change to ${ch.description}`}
                             />
-                            <span className="min-w-0 flex-1 truncate text-ink" title={ch.description}>{ch.description}</span>
-                            <span className="text-muted line-through">{ch.from}</span>
-                            <span className="text-muted" aria-hidden>→</span>
+                            <span
+                              className="min-w-0 flex-1 truncate text-ink"
+                              title={ch.description}
+                            >
+                              {ch.description}
+                            </span>
+                            <span className="text-muted line-through">
+                              {ch.from}
+                            </span>
+                            <span className="text-muted" aria-hidden>
+                              →
+                            </span>
                             <CategorySelect
                               value={decisions[ch.id]?.category ?? ch.to}
-                              onChange={(next) => setDecisions((prev) => ({ ...prev, [ch.id]: { keep: true, category: next } }))}
+                              onChange={(next) =>
+                                setDecisions((prev) => ({
+                                  ...prev,
+                                  [ch.id]: { keep: true, category: next },
+                                }))
+                              }
                               label={`Category for ${ch.description}`}
                               disabled={applied !== null}
                             />
@@ -1025,7 +1693,8 @@ export default function Upload() {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {applied === null && aiOutcome.statements.some((s) => s.changes.length > 0) &&
+            {applied === null &&
+              aiOutcome.statements.some((s) => s.changes.length > 0) &&
               (() => {
                 const all = aiOutcome.statements.flatMap((s) => s.changes);
                 const kept = all.filter((ch) => decisions[ch.id]?.keep).length;
@@ -1033,18 +1702,25 @@ export default function Upload() {
                   <>
                     <button
                       type="button"
-                      onClick={() => applying.run(() => applySuggestions(all), "apply")}
+                      onClick={() =>
+                        applying.run(() => applySuggestions(all), "apply")
+                      }
                       disabled={applying.isPending("apply")}
                       className="ai-btn px-4 py-2 text-sm disabled:opacity-50"
                     >
                       <BotMark />
-                      {applying.isPending("apply") ? "Applying…" : `Apply ${kept} change${kept === 1 ? "" : "s"}`}
+                      {applying.isPending("apply")
+                        ? "Applying…"
+                        : `Apply ${kept} change${kept === 1 ? "" : "s"}`}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setApplied(0);
-                        toast.push("Suggestions discarded", { detail: "Your categories are unchanged.", tone: "info" });
+                        toast.push("Suggestions discarded", {
+                          detail: "Your categories are unchanged.",
+                          tone: "info",
+                        });
                       }}
                       className="rounded-lg border border-line px-4 py-2 text-sm text-ink2 hover:border-muted"
                     >
@@ -1064,22 +1740,32 @@ export default function Upload() {
                 Try again
               </button>
             ) : null}
-            <Link href="/statements" className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">
+            <Link
+              href="/statements"
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+            >
               Continue to statements
             </Link>
-            <Link href="/dashboard" className="rounded-lg border border-line px-4 py-2 text-sm text-ink2 hover:border-muted">
+            <Link
+              href="/dashboard"
+              className="rounded-lg border border-line px-4 py-2 text-sm text-ink2 hover:border-muted"
+            >
               Dashboard
             </Link>
-            {applied === null && aiOutcome.statements.some((s) => s.changes.length > 0) && (
-              <span className="text-xs text-muted">Untick a suggestion to leave it out, or pick another category.</span>
-            )}
+            {applied === null &&
+              aiOutcome.statements.some((s) => s.changes.length > 0) && (
+                <span className="text-xs text-muted">
+                  Untick a suggestion to leave it out, or pick another category.
+                </span>
+              )}
           </div>
         </div>
       )}
 
-      {items.length === 0 && cards.length === 0 && (
+      {tab === "files" && items.length === 0 && cards.length === 0 && (
         <p className="text-sm text-muted">
-          No cards yet. Upload a statement and Outlay will offer to create the card from what it reads.
+          No cards yet. Upload a statement and Outlay will offer to create the
+          card from what it reads.
         </p>
       )}
       {BANKS.length === 0 && null}

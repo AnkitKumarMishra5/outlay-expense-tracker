@@ -29,6 +29,22 @@ export function decrypt(payload: string, userId: string): string {
   return Buffer.concat([decipher.update(Buffer.from(ctB64, "base64")), decipher.final()]).toString("utf8");
 }
 
+/** Like encrypt, for binary data such as a PDF. */
+export function encryptBytes(plain: Buffer, userId: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", keyFor(userId), iv);
+  const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return `v2:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${ct.toString("base64")}`;
+}
+
+export function decryptBytes(payload: string, userId: string): Buffer {
+  const [v, ivB64, tagB64, ctB64] = payload.split(":");
+  if (v !== "v2") throw new Error("Unsupported ciphertext version");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", keyFor(userId), Buffer.from(ivB64, "base64"));
+  decipher.setAuthTag(Buffer.from(tagB64, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(ctB64, "base64")), decipher.final()]);
+}
+
 export function decryptOrNull(payload: string | null | undefined, userId: string): string | null {
   if (!payload) return null;
   try {

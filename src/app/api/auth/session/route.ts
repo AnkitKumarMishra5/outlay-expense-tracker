@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { SESSION_COOKIE, issueToken, sessionSecret, verifyToken } from "@/lib/session";
+import { IDLE_MS, SESSION_COOKIE, issueToken, sessionSecret, verifyToken } from "@/lib/session";
 import { attachSession, clearSession } from "@/lib/authCookies";
 
 export async function GET(req: NextRequest) {
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!claims) return clearSession(NextResponse.json({ active: false }, { status: 401 }));
   const { token, expiresAt } = await issueToken(secret, claims.userId);
   return attachSession(
-    NextResponse.json({ active: true, expiresAt }),
+    NextResponse.json({ active: true, expiresAt, idleMs: IDLE_MS }),
     token,
     expiresAt,
     req.nextUrl.protocol === "https:"
