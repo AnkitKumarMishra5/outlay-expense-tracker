@@ -3223,3 +3223,12 @@ button[aria-busy="true"]:disabled {
   color: #fff;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent, #3b82f6) 22%, transparent);
 }
+
+/* Logo: the light mark by default, the dark mark whenever the dark theme is showing (chosen, or from the system). */
+.mark-dark { display: none; }
+:root[data-theme="dark"] .mark-light { display: none; }
+:root[data-theme="dark"] .mark-dark { display: inline; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mark-light { display: none; }
+  :root:not([data-theme="light"]) .mark-dark { display: inline; }
+}
