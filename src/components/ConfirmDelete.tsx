@@ -112,7 +112,7 @@ export default function ConfirmDelete({
             onClick={onCancel}
             className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink2 hover:border-muted hover:text-ink"
           >
-            Keep it
+            Go back
           </button>
           <button
             onClick={remove}

@@ -25,7 +25,13 @@ export type Cue =
   /** A card landing square on the deck. */
   | "snap"
   /** Every bill settled: the closing cadence. */
-  | "allclear";
+  | "allclear"
+  /** Statements arrived by email: a soft two-note mail chime. */
+  | "arrive"
+  /** The Gmail script checked in for the first time: a click, then a rising fifth. */
+  | "connect"
+  /** Email sync turned off: a gentle power-down. */
+  | "off";
 
 const KEY = "outlay:sound";
 let ctx: AudioContext | null = null;
@@ -259,6 +265,23 @@ export function play(cue: Cue) {
     case "snap":
       burst(c, t, 0.04, 1.6, 2400, 0.6, 3);
       tone(c, t, 180, 0.06, 0.5, "sine", 90);
+      break;
+    case "arrive":
+      // Softer than settle: two bells a fourth apart, like a letter dropping in.
+      burst(c, t, 0.035, 2.4, 1400, 0.25, 2.6, "lowpass");
+      bell(c, t + 0.02, 783.99, 0.55, 0.15);
+      bell(c, t + 0.13, 1046.5, 0.8, 0.14);
+      break;
+    case "connect":
+      burst(c, t, 0.03, 1.8, 2600, 0.4, 3);
+      tone(c, t, 170, 0.07, 0.45, "sine", 110);
+      tone(c, t + 0.07, 659.25, 0.16, 0.32, "sine");
+      tone(c, t + 0.15, 987.77, 0.3, 0.3, "sine");
+      break;
+    case "off":
+      tone(c, t, 523.25, 0.12, 0.34, "sine");
+      tone(c, t + 0.1, 392, 0.22, 0.3, "sine", 330);
+      sweep(c, t + 0.04, 1600, 300, 0.22, 0.16);
       break;
     case "allclear":
       // The settle chime answered. Where a single bill rises C-E-G-C, finishing
