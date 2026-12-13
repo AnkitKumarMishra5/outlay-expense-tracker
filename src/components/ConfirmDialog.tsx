@@ -12,7 +12,7 @@ export default function ConfirmDialog({
   children,
   confirmLabel,
   busyLabel,
-  cancelLabel = "Keep it",
+  cancelLabel = "Go back",
   tone = "danger",
   onConfirm,
   onCancel,

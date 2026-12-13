@@ -9,7 +9,10 @@ import {
   ChevronRight,
   Play,
   Check,
+  CalendarClock,
   Clock,
+  History,
+  Loader2,
   ExternalLink as ExternalLinkIcon,
   FileText,
   Filter,
@@ -35,6 +38,7 @@ import {
 import { DATA_CHANGED_EVENT, getJson } from "@/lib/api";
 import { useToast } from "@/components/Toasts";
 import { useLock } from "@/lib/useLock";
+import { play } from "@/lib/sound";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { RECEIVED_LABEL, SCRIPT_NAME, STATEMENT_QUERY, buildAppsScript } from "@/lib/appsScript";
 
@@ -43,6 +47,13 @@ interface Status {
   createdAt: string | null;
   lastUsedAt: string | null;
   lastCheckedAt: string | null;
+}
+
+/** A run by hand: open, left for the script tab, watching for its check-in, or not seen in time. */
+interface Run {
+  phase: "ready" | "away" | "looking" | "missed";
+  since: string | null;
+  count: number;
 }
 
 const DONE_KEY = "outlay:sync-steps";
@@ -66,7 +77,7 @@ function useStored(key: string): [string | null, (v: string | null) => void] {
  * The script's daily triggers fire some time in the hour after midnight and noon,
  * in the Gmail account's time zone, so the next check is a window, not a minute.
  */
-function nextCheck(): string {
+function nextCheck(): { short: string; full: string } {
   const now = new Date();
   const next = new Date(now);
   if (now.getHours() < 12) next.setHours(12, 0, 0, 0);
@@ -74,12 +85,43 @@ function nextCheck(): string {
     next.setDate(next.getDate() + 1);
     next.setHours(0, 0, 0, 0);
   }
+  const midnight = next.getHours() === 0;
   const day = next.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  return `between 12 and 1 ${next.getHours() === 0 ? "am" : "pm"}, ${day}`;
+  return {
+    // No break inside the time range, so a narrow screen wraps after the comma.
+    short: midnight ? "Tonight, 12–\u20601\u00a0am" : "Today, 12–\u20601\u00a0pm",
+    full: `Gmail checks twice a day. Next between 12 and 1 ${midnight ? "am" : "pm"}, ${day}`,
+  };
 }
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/** The time alone for today, "Yesterday" for yesterday, otherwise the date. */
+function shortWhen(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+/** One labelled fact: an icon, a small label, and the value under it. */
+function Stat({ Icon, label, value, full, accent }: { Icon: LucideIcon; label: string; value: string; full: string; accent?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5" title={full}>
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${accent ? "bg-accent/15 text-accent" : "bg-surface2 text-ink2"}`}>
+        <Icon size={15} aria-hidden />
+      </span>
+      <div className="min-w-0 leading-tight">
+        <dt className="text-[11px] text-muted">{label}</dt>
+        <dd className={`text-sm font-medium ${accent ? "text-accent" : "text-ink"}`}>{value}</dd>
+      </div>
+    </div>
+  );
+}
 
 /** Copies with the Clipboard API, falling back to a hidden text box where that API is blocked. */
 async function copyText(text: string): Promise<boolean> {
@@ -110,6 +152,7 @@ function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) 
       type="button"
       onClick={() => {
         void copyText(text).then((ok) => {
+          if (ok) play("tick");
           setCopied(ok);
           setTimeout(() => setCopied(null), 1800);
         });
@@ -280,6 +323,24 @@ function Path({ items }: { items: React.ReactNode[] }) {
 }
 
 /** One thing to do in a step: an icon and a short line, with room for a snippet below. */
+/** One illustrated step of running the script by hand. */
+function RunStep({ n, Icon, title, children }: { n: number; Icon: LucideIcon; title: string; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-2.5 rounded-lg bg-surface p-2.5 sm:flex-col sm:gap-2">
+      <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">
+        <Icon size={17} aria-hidden />
+        <span className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-accent text-[10px] font-semibold text-white">
+          {n}
+        </span>
+      </span>
+      <div className="min-w-0 text-xs leading-5">
+        <p className="font-medium text-ink">{title}</p>
+        <p className="text-ink2">{children}</p>
+      </div>
+    </li>
+  );
+}
+
 function Act({ Icon, children }: { Icon: LucideIcon; children: React.ReactNode }) {
   return (
     <li className="flex gap-2.5">
@@ -425,7 +486,8 @@ export default function EmailSync({
   const [checking, setChecking] = useState(false);
   const [notYet, setNotYet] = useState(false);
   const [justConnected, setJustConnected] = useState(false);
-  const [showCheckNow, setShowCheckNow] = useState(false);
+  const [run, setRun] = useState<Run | null>(null);
+  const [runResult, setRunResult] = useState<{ found: number } | null>(null);
   const waitingRef = useRef<number | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
   const [purge, setPurge] = useState(false);
@@ -441,23 +503,26 @@ export default function EmailSync({
 
   const load = useCallback(
     () =>
-      Promise.all([
-        getJson<Status>("/api/email-import").then((s) => {
-          if (!s) return;
+      Promise.all([getJson<Status>("/api/email-import"), getJson<{ files: unknown[] }>("/api/inbox")]).then(([s, d]) => {
+        if (s) {
           setStatus(s);
           onStatus?.(s.enabled);
-        }),
-        getJson<{ files: unknown[] }>("/api/inbox").then((d) => {
-          if (!d) return;
-          const count = d.files?.length ?? 0;
+        }
+        let count = waitingRef.current ?? 0;
+        if (d) {
+          count = d.files?.length ?? 0;
           // Only a real change tells the rest of the page, so nothing refetches for nothing.
           if (count !== waitingRef.current) {
-            if (waitingRef.current !== null) window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+            if (waitingRef.current !== null) {
+              window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+              if (count > waitingRef.current) play("arrive");
+            }
             waitingRef.current = count;
           }
           setWaiting(count);
-        }),
-      ]),
+        }
+        return { checkedAt: s?.lastCheckedAt ?? null, count };
+      }),
     [onStatus]
   );
 
@@ -476,10 +541,12 @@ export default function EmailSync({
     setStatus(s);
     onStatus?.(s.enabled);
     if (s.lastCheckedAt || s.lastUsedAt) {
+      play("connect");
       setJustConnected(true);
       setTimeout(() => setJustConnected(false), 4000);
       onReceived?.();
     } else if (!quiet) {
+      play("error");
       setNotYet(true);
     }
   }, [onStatus, onReceived]);
@@ -497,7 +564,58 @@ export default function EmailSync({
     return () => window.removeEventListener("focus", onFocus);
   }, [enabled, waitingForScript, checkConnection, load, onReceived]);
 
-  const mark = (step: string, value: boolean) => setDoneRaw(JSON.stringify({ ...done, [step]: value }));
+  // Running the script by hand: leaving the tab arms it, coming back starts watching
+  // for the script's check-in, and the result is shown once it lands.
+  const runPhase = run?.phase;
+  useEffect(() => {
+    if (runPhase !== "ready" && runPhase !== "away") return;
+    const next = runPhase === "ready" ? "away" : "looking";
+    const on = () => setRun((r) => (r && r.phase === runPhase ? { ...r, phase: next } : r));
+    const event = runPhase === "ready" ? "blur" : "focus";
+    window.addEventListener(event, on);
+    return () => window.removeEventListener(event, on);
+  }, [runPhase]);
+
+  useEffect(() => {
+    if (!run || run.phase !== "looking") return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const started = Date.now();
+    const look = async () => {
+      const got = await load();
+      if (stopped) return;
+      if (got.checkedAt && got.checkedAt !== run.since) {
+        const found = Math.max(0, got.count - run.count);
+        setRun(null);
+        setRunResult({ found });
+        if (found) onReceived?.();
+        else play("tick");
+        timer = setTimeout(() => setRunResult(null), 9000);
+        return;
+      }
+      if (Date.now() - started > 90_000) {
+        setRun((r) => (r ? { ...r, phase: "missed" } : r));
+        return;
+      }
+      timer = setTimeout(look, 4000);
+    };
+    timer = setTimeout(look, 800);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [run, load, onReceived]);
+
+  const toggleRun = () => {
+    play("tick");
+    setRunResult(null);
+    setRun((r) => (r ? null : { phase: "ready", since: status?.lastCheckedAt ?? null, count: waiting }));
+  };
+
+  const mark = (step: string, value: boolean) => {
+    play(value ? "success" : "tick");
+    setDoneRaw(JSON.stringify({ ...done, [step]: value }));
+  };
 
   async function createToken() {
     await lock.run(async () => {
@@ -523,6 +641,7 @@ export default function EmailSync({
     toast.push("Email sync turned off", {
       detail: "Your token is deleted. Saved statements are untouched.",
       tone: "good",
+      cue: "off",
     });
   }
 
@@ -543,6 +662,7 @@ export default function EmailSync({
         : [];
 
   const choose = (value: Mode) => {
+    play("tick");
     setStarted(true);
     if (value === mode) return setSwitchTo(null);
     if (leftover(mode).length) return setSwitchTo(value);
@@ -994,54 +1114,119 @@ export default function EmailSync({
   }
 
   // On: status first, everything else folded away.
+  const next = nextCheck();
   return (
     <div className="card rise p-5">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${connected ? "bg-good/15 text-good" : "bg-warn/15 text-warn"}`}>
           <MailCheck size={20} aria-hidden />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">Email sync is on</h2>
-          <p className="text-xs text-muted">
-            {status.lastCheckedAt
-              ? `Gmail last checked ${when(status.lastCheckedAt)} · checks twice a day, next ${nextCheck()}`
-              : "Gmail has not checked in yet. Run setup in your script."}
-          </p>
-          <p className="text-xs text-muted">
-            {status.lastUsedAt ? `Last statement received ${when(status.lastUsedAt)}` : "No statement received yet"}
-            {waiting > 0 && ` · ${waiting} waiting for review`}
-          </p>
+          <dl className="mt-2.5 grid max-w-md grid-cols-2 gap-x-4 gap-y-2.5">
+            <Stat
+              Icon={History}
+              label="Last checked"
+              value={status.lastCheckedAt ? shortWhen(status.lastCheckedAt) : "Not yet"}
+              full={status.lastCheckedAt ? `Gmail last checked ${when(status.lastCheckedAt)}` : "Gmail has not checked in yet"}
+            />
+            <Stat Icon={CalendarClock} label="Next check" value={next.short} full={next.full} />
+            <Stat
+              Icon={Mail}
+              label="Last statement"
+              value={status.lastUsedAt ? shortWhen(status.lastUsedAt) : "None yet"}
+              full={status.lastUsedAt ? `Last statement received ${when(status.lastUsedAt)}` : "No statement received yet"}
+            />
+            <Stat
+              Icon={Inbox}
+              label="To review"
+              value={waiting ? String(waiting) : "None"}
+              full={waiting ? `${waiting} waiting for review below` : "Nothing waiting for review"}
+              accent={waiting > 0}
+            />
+          </dl>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCheckNow((v) => !v)}
-          aria-expanded={showCheckNow}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs text-ink2 hover:text-ink"
-        >
-          <RefreshCw size={13} aria-hidden /> Check now
-        </button>
+        {connected && (
+          <button
+            type="button"
+            onClick={toggleRun}
+            aria-expanded={Boolean(run)}
+            className="order-last -mt-1 inline-flex w-full items-center gap-1 rounded-md py-1 pl-[52px] text-xs font-medium text-accent hover:underline sm:order-none sm:ml-auto sm:mt-0 sm:w-auto sm:pl-0"
+          >
+            Can&apos;t wait? Check now
+            <ChevronDown size={14} aria-hidden className={`transition-transform ${run ? "rotate-180" : ""}`} />
+          </button>
+        )}
       </div>
+
       {justConnected && (
         <p className="rise mt-3 inline-flex items-center gap-1.5 rounded-lg bg-good/15 px-3 py-1.5 text-xs font-medium text-good" role="status">
           <Check size={14} aria-hidden /> Connected. Your Gmail script checked in just now.
         </p>
       )}
-      {showCheckNow && (
+
+      {runResult && (
+        <div
+          role="status"
+          className={`rise mt-3 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs ${runResult.found ? "bg-good/15 text-good" : "bg-surface2 text-ink2"}`}
+        >
+          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${runResult.found ? "bg-good/20" : "bg-surface"}`}>
+            {runResult.found ? <Inbox size={14} aria-hidden /> : <Check size={14} aria-hidden />}
+          </span>
+          <span>
+            <b className="font-semibold">Checked just now.</b>{" "}
+            {runResult.found
+              ? `${runResult.found} new statement${runResult.found === 1 ? "" : "s"}, added to the review list below.`
+              : "Nothing new in Gmail since the last check."}
+          </span>
+        </div>
+      )}
+
+      {run && (
         <div className="rise mt-3 rounded-xl border border-line bg-surface2/50 p-3">
-          <p className="text-xs text-ink2">Gmail checks by itself twice a day. To check right now:</p>
-          <ol className="mt-2.5 space-y-2">
-            <Act Icon={TerminalSquare}>
-              Open{" "}
-              <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+          <ol className="grid gap-2 sm:grid-cols-3">
+            <RunStep n={1} Icon={TerminalSquare} title="Open your script">
+              <a
+                href="https://script.google.com/home"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setRun((r) => (r && r.phase === "ready" ? { ...r, phase: "away" } : r))}
+                className="text-accent hover:underline"
+              >
                 script.google.com
               </a>{" "}
-              as your <b>{mode === "main" ? "main" : "spare"} Gmail account</b>, then <b>{SCRIPT_NAME}</b>
-            </Act>
-            <Act Icon={Play}>
-              Pick <b>syncStatements</b> next to <b>Debug</b>, then click <b>Run</b>
-            </Act>
-            <Act Icon={MailCheck}>Come back here. New statements show up by themselves.</Act>
+              as your <b>{mode === "main" ? "main" : "spare"} Gmail account</b> › <b>{SCRIPT_NAME}</b>
+            </RunStep>
+            <RunStep n={2} Icon={Play} title="Run syncStatements">
+              Pick it next to <b>Debug</b>, then click <b>Run</b>
+            </RunStep>
+            <RunStep n={3} Icon={MailCheck} title="Come back here">
+              Outlay spots the run and shows what arrived
+            </RunStep>
           </ol>
+          <div className="mt-3 flex min-h-7 flex-wrap items-center gap-2 text-xs" role="status">
+            {run.phase === "looking" ? (
+              <span className="inline-flex items-center gap-2 text-ink2">
+                <Loader2 size={14} className="animate-spin text-accent" aria-hidden />
+                Looking for your run. It usually takes under a minute.
+              </span>
+            ) : run.phase === "missed" ? (
+              <>
+                <span className="text-warn">
+                  No run seen yet. Check you clicked <b>Run</b> as your {mode === "main" ? "main" : "spare"} Gmail account.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRun((r) => (r ? { ...r, phase: "looking" } : r))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-0.5 text-ink2 hover:text-ink"
+                >
+                  <RefreshCw size={12} aria-hidden /> Look again
+                </button>
+              </>
+            ) : (
+              <span className="text-muted">No rush: Gmail also checks by itself twice a day.</span>
+            )}
+          </div>
         </div>
       )}
 
@@ -1075,7 +1260,7 @@ export default function EmailSync({
           {waiting > 0 && (
             <label className="mt-3 flex items-center gap-2 text-sm text-ink2">
               <input type="checkbox" checked={purge} onChange={(e) => setPurge(e.target.checked)} />
-              Also delete the {waiting} statement{waiting === 1 ? "" : "s"} still waiting for review
+              Also discard the {waiting} statement{waiting === 1 ? "" : "s"} still waiting for review. Saved ones stay.
             </label>
           )}
         </ConfirmDialog>

@@ -40,12 +40,22 @@ export default function SessionTimer() {
   );
 
   useEffect(() => {
+    /** The last expiry seen, so a cookie the browser dropped on time still counts as expired. */
+    let seen: number | null = null;
     const tick = () => {
       const expiry = readExpiry();
       if (expiry === null) {
+        // The cookie lives exactly as long as the session, so the browser deletes it at
+        // the moment it runs out. Gone after being seen means signed out: go to the login page.
+        if (seen !== null) {
+          setRemaining(0);
+          signOut(Date.now() >= seen - 2000 ? "expired" : "manual");
+          return;
+        }
         setRemaining(null);
         return;
       }
+      seen = expiry;
       // The cookie is what the server enforces, so it decides when to sign out.
       if (expiry - Date.now() <= 0) {
         setRemaining(0);
@@ -56,7 +66,15 @@ export default function SessionTimer() {
     };
     tick();
     const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
+    // Background tabs run timers rarely, so check the moment the tab is seen again.
+    const onVisible = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", tick);
+    };
   }, [signOut]);
 
   useEffect(() => {

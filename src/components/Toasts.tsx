@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { play } from "@/lib/sound";
+import { play, type Cue } from "@/lib/sound";
 
 type Tone = "info" | "good" | "warn" | "bad";
 
@@ -22,7 +22,11 @@ interface Toast {
 }
 
 interface ToastApi {
-  push: (message: string, options?: { detail?: string; tone?: Tone; duration?: number; action?: ToastAction }) => void;
+  push: (
+    message: string,
+    /** cue swaps the tone's usual sound for another, or null for none. */
+    options?: { detail?: string; tone?: Tone; duration?: number; action?: ToastAction; cue?: Cue | null }
+  ) => void;
 }
 
 const Ctx = createContext<ToastApi>({ push: () => {} });
@@ -93,7 +97,8 @@ export default function ToastProvider({ children }: { children: React.ReactNode 
       if (showing !== undefined) remove(showing);
       const id = ++seq.current;
       live.current.set(key, id);
-      play(tone === "good" ? "success" : tone === "bad" ? "error" : "tick");
+      const cue = options?.cue === undefined ? (tone === "good" ? "success" : tone === "bad" ? "error" : "tick") : options.cue;
+      if (cue) play(cue);
       setToasts((list) => [...list.slice(-3), { id, message, detail, tone, duration, action: options?.action }]);
       setTimeout(() => remove(id), duration);
     },

@@ -23,7 +23,7 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **AI that shows its work.** Saving a batch sends only merchant names to the model, never amounts or card details, and every card in the batch is scanned in turn while the categories are refined.
 
 <p align="center">
-  <img src="docs/screenshots/ai-review.gif" width="720" alt="The AI review after an upload: a stack of the five cards in the batch cycling to the front, merchant names being read and the three stages of the review">
+  <img src="docs/screenshots/ai-review.gif" width="600" alt="The AI review after an upload: a stack of the five cards in the batch cycling to the front, merchant names being read and the three stages of the review">
 </p>
 
 **What changed.** Each category with its last six months on its own scale, this month's spend and the move from last month.
@@ -68,10 +68,10 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
   <img src="docs/screenshots/email-sync.png" width="720" alt="Email sync setup: a choice between the main Gmail account and a spare one, a progress bar, and the current step with copyable search and label boxes">
 </p>
 
-Once connected, the card shows when Gmail last checked in and roughly when it will check next, with the steps to run a check straight away.
+Once connected, the card shows when Gmail last checked, when it checks next and what is waiting. If you can't wait, three illustrated steps run the script by hand, and the card tells you what arrived when you come back.
 
 <p align="center">
-  <img src="docs/screenshots/email-sync-on.png" width="720" alt="Email sync is on: last checked time, the next check window, and three steps to run a check now from the script">
+  <img src="docs/screenshots/email-sync-on.png" width="720" alt="Email sync is on: last checked and next check on one row, last statement and two to review on the next, with three illustrated steps to run a check now">
 </p>
 
 **Settings.** The name and date of birth that unlock statements, any password patterns you teach it, and your cards, all encrypted.
@@ -157,7 +157,7 @@ Bank email -> Gmail filter adds the label Outlay/Received
 
 **While it waits.** The filename, the PDF bytes and the email context (subject, original sender and date, extracted from the forwarded header when a statement was forwarded by hand) are each sealed with the account's AES-256-GCM key. When a file is imported or dismissed those columns are set to NULL; only the hash survives, to skip repeats.
 
-**Freshness.** The script reports in at the end of every run, so the Import page can show when Gmail last checked and the next window. The page refreshes when the user comes back to the tab, and tells the nav only when the waiting count actually changes, so nothing else refetches for nothing.
+**Freshness.** The script reports in at the end of every run, so the Import page can show when Gmail last checked and the next window. The page refreshes when the user comes back to the tab, and tells the nav only when the waiting count actually changes, so nothing else refetches for nothing. A run by hand is watched for: once the user leaves for the script tab and comes back, the page polls the status every few seconds for up to 90 seconds, and when the check-in time moves it reports how many new statements arrived, or that nothing was new.
 
 ## Fourteen candidates, one that works
 
