@@ -47,6 +47,16 @@ export default function Settings() {
         )}
         {c.first4 && <span className="text-xs text-muted tabular">{c.first4} ••••</span>}
       </p>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        Yearly fee
+        <div className="fee-toggle" role="radiogroup" aria-label={`Yearly fee for ${c.card_label}`}>
+          {(["ltf", "paid"] as const).map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={c.fee_type === t} onClick={() => saveFee(c, c.fee_type === t ? null : t)}>
+              {t === "ltf" ? "Lifetime free" : "Paid"}
+            </button>
+          ))}
+        </div>
+      </div>
       <p className="text-xs text-muted">
         {c.has_password ? "Statement password stored, AES-256-GCM encrypted" : "Statement password derived on first upload"}
       </p>
@@ -69,6 +79,19 @@ export default function Settings() {
       </div>
     </div>
   );
+
+  async function saveFee(card: CardRow, feeType: "paid" | "ltf" | null) {
+    setCards((all) => all.map((c) => (c.id === card.id ? { ...c, fee_type: feeType } : c)));
+    const res = await fetch(`/api/cards/${card.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ feeType }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      toast.push("Could not save the fee type", { tone: "bad" });
+      loadCards();
+    }
+  }
 
   async function saveOrder(next: CardRow[]) {
     const res = await fetch("/api/cards", {

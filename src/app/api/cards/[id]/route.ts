@@ -35,6 +35,14 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     sets.push(`card_label = $${args.length}`);
   }
 
+  if (body.feeType !== undefined) {
+    if (body.feeType !== null && body.feeType !== "paid" && body.feeType !== "ltf") {
+      return NextResponse.json({ error: "Fee type must be paid or lifetime free." }, { status: 400 });
+    }
+    args.push(body.feeType);
+    sets.push(`fee_type = $${args.length}`);
+  }
+
   if (!sets.length) return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
 
   const c = await db();

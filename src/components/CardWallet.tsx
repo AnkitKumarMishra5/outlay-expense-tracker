@@ -55,6 +55,9 @@ export default function CardWallet({
     setOpen((o) => (o === id ? null : id));
   };
 
+  const paid = cards.filter((c) => c.fee_type === "paid").length;
+  const ltf = cards.filter((c) => c.fee_type === "ltf").length;
+
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -63,6 +66,12 @@ export default function CardWallet({
           <span className="text-muted"> · </span>
           <span className="font-semibold tabular text-ink">{banks.length}</span> {banks.length === 1 ? "bank" : "banks"}
         </p>
+        {(paid > 0 || ltf > 0) && (
+          <p className="flex items-center gap-1.5" aria-label={`${paid} paid, ${ltf} lifetime free`}>
+            {paid > 0 && <span className="fee-count is-paid tabular">{paid} Paid</span>}
+            {ltf > 0 && <span className="fee-count is-ltf tabular">{ltf} LTF</span>}
+          </p>
+        )}
         {cards.length > 1 && (
           <div className="ml-auto">
             <SegmentedControl
@@ -155,6 +164,7 @@ function Slot({
       >
         <CreditCard bankId={card.bank_id} label={card.card_label} last4={card.last4} tilt={open} />
       </button>
+      {card.fee_type && <FeeBadge type={card.fee_type} />}
       {open && <div className="wallet-details">{details(card)}</div>}
     </div>
   );
@@ -280,5 +290,14 @@ function DragItem({
       </button>
       <div className="min-w-0 flex-1">{children}</div>
     </Reorder.Item>
+  );
+}
+
+/** Paid or lifetime free, as a tab tucked behind the card's right edge so it shows even when the card sits in the stack. */
+export function FeeBadge({ type }: { type: "paid" | "ltf" }) {
+  return (
+    <span className={`fee-badge ${type === "paid" ? "is-paid" : "is-ltf"}`} title={type === "paid" ? "Charges a yearly fee" : "Lifetime free"}>
+      {type === "paid" ? "Paid" : "LTF"}
+    </span>
   );
 }

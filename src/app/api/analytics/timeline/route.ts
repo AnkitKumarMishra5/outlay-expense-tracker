@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
   const TW = `WHERE ${trendWhere.join(" AND ")}`;
 
   const c = await db();
-  const [byMonth, byStatementMonth, byCategoryMonth, byCategoryStatementMonth, byDay, dayCards, recurringRows] = await Promise.all([
+  const [byMonth, byStatementMonth, byCategoryMonth, byCategoryStatementMonth, byDay, dayCards, recurringRows, byCard, first] = await Promise.all([
     c.execute(
       `SELECT substr(txn_date,1,7) AS month,
          COALESCE(SUM(CASE WHEN type='debit' THEN amount END), 0) AS debits
@@ -95,6 +95,19 @@ export async function GET(req: NextRequest) {
        ORDER BY t.txn_date`,
       [userId]
     ),
+    // Every statement month a card has, with what it billed; a statement with no spend still counts as a month.
+    c.execute(
+      `SELECT cards.id AS card_id, cards.card_label, cards.bank_id, cards.last4_enc, s.statement_month AS month,
+         COALESCE(SUM(CASE WHEN t.type='debit' THEN t.amount END), 0) AS debits,
+         COUNT(CASE WHEN t.type='debit' THEN 1 END)::int AS txns
+       FROM statements s JOIN cards ON cards.id = s.card_id
+       LEFT JOIN transactions t ON t.statement_id = s.id
+       WHERE s.user_id = $1 AND s.statement_month IS NOT NULL${cardId ? " AND s.card_id = $2" : ""}
+       GROUP BY cards.id, s.statement_month
+       ORDER BY s.statement_month`,
+      cardId ? [userId, cardId] : [userId]
+    ),
+    c.execute(`SELECT MIN(statement_month) AS month FROM statements WHERE user_id = $1 AND statement_month IS NOT NULL`, [userId]),
   ]);
 
   const reveal = (rows: { [k: string]: unknown }[]) =>
@@ -107,6 +120,8 @@ export async function GET(req: NextRequest) {
     byCategoryStatementMonth: byCategoryStatementMonth.rows,
     byDay: byDay.rows,
     dayCards: reveal(dayCards.rows),
+    byCardStatementMonth: reveal(byCard.rows.map((r) => ({ ...r, debits: Number(r.debits) }))),
+    firstMonth: (first.rows[0]?.month as string | null) ?? null,
     subscriptions: detectSubscriptions(
       recurringRows.rows.map((r) => ({
         cardId: r.card_id as string,

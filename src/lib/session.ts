@@ -44,6 +44,7 @@ export async function issueToken(secret: string, userId: string, now = Date.now(
 export interface SessionClaims {
   userId: string;
   expiresAt: number;
+  issuedAt: number;
 }
 
 export async function verifyToken(
@@ -59,6 +60,7 @@ export async function verifyToken(
   if (!equalConstantTime(signature, expected)) return null;
   const expiry = Number(expiresAt);
   if (!Number.isFinite(expiry) || expiry <= now) return null;
-  if (!userId) return null;
-  return { userId, expiresAt: expiry };
+  const issued = Number(issuedAt);
+  if (!userId || !Number.isFinite(issued)) return null;
+  return { userId, expiresAt: expiry, issuedAt: issued };
 }

@@ -13,6 +13,7 @@ import { parseReviewed, withReviewed } from "@/lib/checks";
 import { useReveal } from "@/lib/useReveal";
 import { getJson } from "@/lib/api";
 import { play } from "@/lib/sound";
+import { Upload } from "lucide-react";
 
 interface Row {
   id: string;
@@ -57,6 +58,11 @@ export default function Statements() {
   useEffect(() => {
     load();
   }, [load]);
+  // Statements that arrived by email and still wait for review on Import.
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    void getJson<{ files: unknown[] }>("/api/inbox").then((d) => setWaiting(d?.files?.length ?? 0));
+  }, []);
 
   // Deleting takes the statement's transactions with it, so it asks first and
   // says exactly what is going.
@@ -122,8 +128,17 @@ export default function Statements() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Statements</h1>
         {months.length > 0 && <MonthPicker value={month} months={months} onChange={setPicked} />}
-        <Link href="/upload" className="ml-auto rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
-          Upload
+        <Link
+          href="/upload"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+        >
+          <Upload size={14} strokeWidth={2} aria-hidden />
+          Import
+          {waiting > 0 && (
+            <span className="rounded-full bg-white/20 px-1.5 text-[11px] font-semibold leading-[18px] tabular">
+              {waiting} to review
+            </span>
+          )}
         </Link>
       </div>
       {rows.length === 0 ? (
