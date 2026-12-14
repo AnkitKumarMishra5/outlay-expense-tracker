@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import BankBadge from "./BankBadge";
 import CategorySelect from "./CategorySelect";
-import AiOverlay, { BotMark, REVIEW_STAGES } from "./AiOverlay";
+import AiOverlay, { BotMark, REVIEW_STAGES, type OverlayCard } from "./AiOverlay";
 import { useToast } from "./Toasts";
 import { inr, monthTitle } from "@/lib/format";
 import { play } from "@/lib/sound";
@@ -41,6 +41,8 @@ export default function AiSweep({ onApplied }: { onApplied: () => void }) {
   const [proposals, setProposals] = useState<AiProposal[] | null>(null);
   /** Merchant names to stream under the beam while the model reads them. */
   const [merchants, setMerchants] = useState<string[]>([]);
+  /** Every card with spends in the review, for the scanning deck. */
+  const [deck, setDeck] = useState<OverlayCard[]>([]);
   const [reviewed, setReviewed] = useState(0);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   // A review spends one of the month's AI allowance, so a double click must not start two.
@@ -102,11 +104,18 @@ export default function AiSweep({ onApplied }: { onApplied: () => void }) {
     setRan(scope);
     setBusy(true);
     play("scan");
-    fetch(`/api/transactions?type=debit&limit=60${scope ? `&month=${scope}` : ""}`)
+    setDeck([]);
+    fetch(`/api/transactions?type=debit&limit=1000${scope ? `&month=${scope}` : ""}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        const names: string[] = (d?.transactions ?? []).map((t: { description: string }) => t.description);
-        if (names.length) setMerchants(names);
+        const rows: { description: string; card_id: string; bank_id: string; card_label: string; last4: string | null }[] =
+          d?.transactions ?? [];
+        const names = rows.map((t) => t.description);
+        if (names.length) setMerchants(names.slice(0, 120));
+        const cards = new Map<string, OverlayCard>();
+        for (const t of rows)
+          if (!cards.has(t.card_id)) cards.set(t.card_id, { bankId: t.bank_id, label: t.card_label, last4: t.last4 });
+        setDeck([...cards.values()]);
       })
       .catch(() => {});
     const res = await fetch("/api/transactions/recategorize", {
@@ -250,7 +259,12 @@ export default function AiSweep({ onApplied }: { onApplied: () => void }) {
       {busy && (
         <AiOverlay
           kicker={ran ? `Checking the ${monthTitle(ran)} statement with AI` : "Checking every statement with AI"}
-          title="Reading each transaction and working out what it is"
+          title={
+            deck.length
+              ? `Reading every merchant name on ${deck.length} card${deck.length === 1 ? "" : "s"}`
+              : "Reading each transaction and working out what it is"
+          }
+          cards={deck}
           footnote="One of your two monthly runs. Only merchant names are sent, never amounts or card details. Nothing is saved until you review it."
           merchants={merchants}
           stages={REVIEW_STAGES}

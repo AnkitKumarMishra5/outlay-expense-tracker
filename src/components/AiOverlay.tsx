@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import CreditCard from "./CreditCard";
+import { play } from "@/lib/sound";
 
 const STAGES = ["Reading every merchant name", "Working out what each one is", "Writing the corrections back"];
 /** The sweep proposes rather than writes, so its last step is different. */
@@ -57,6 +58,11 @@ export default function AiOverlay({
   const [stage, setStage] = useState(0);
   const [cursor, setCursor] = useState(0);
   const [front, setFront] = useState(0);
+
+  // A soft note as each card comes under the beam.
+  useEffect(() => {
+    if (front > 0) play("beam");
+  }, [front]);
 
   useEffect(() => {
     if (cards.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -122,7 +128,6 @@ export default function AiOverlay({
                 <span className="text-muted tabular">
                   {front + 1} of {cards.length}
                 </span>
-                {cards.length > DECK_CAP && <span className="ai-deck-more">+{cards.length - DECK_CAP} more</span>}
               </p>
             )}
           </>
