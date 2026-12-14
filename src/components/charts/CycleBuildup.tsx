@@ -71,6 +71,8 @@ export default function CycleBuildup({
   const bill = rows[rows.length - 1].total;
   const jump = rows.reduce((best, r) => (r.charged > best.charged ? r : best), rows[0]);
   const half = rows.find((r) => r.total >= bill / 2) ?? rows[rows.length - 1];
+  // In the right half the label reads leftwards from the line, so it never runs off the edge.
+  const halfOnRight = rows.indexOf(half) > (rows.length - 1) / 2;
   const spanDays =
     Math.round((Date.parse(`${rows[rows.length - 1].day}T00:00:00`) - Date.parse(`${rows[0].day}T00:00:00`)) / 86_400_000) + 1;
   const spendDates = rows.filter((r) => r.charged > 0).length;
@@ -113,7 +115,7 @@ export default function CycleBuildup({
               stroke={t.muted}
               strokeOpacity={0.6}
               strokeDasharray="3 4"
-              label={{ value: "half the bill", position: "insideTopLeft", fill: t.muted, fontSize: 10, dy: -18 }}
+              label={{ value: "half the bill", position: halfOnRight ? "insideTopRight" : "insideTopLeft", fill: t.muted, fontSize: 10, dy: -18 }}
             />
             <Bar
               dataKey="charged"
