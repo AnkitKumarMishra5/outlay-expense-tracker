@@ -11,7 +11,7 @@ import TxnEditor from "@/components/TxnEditor";
 import AiOverlay, { BotMark, OverlayCard } from "@/components/AiOverlay";
 import CategorySelect from "@/components/CategorySelect";
 import EmailSync from "@/components/EmailSync";
-import { Mail as MailIcon, Upload as UploadIcon } from "lucide-react";
+import { Loader2, Mail as MailIcon, Upload as UploadIcon } from "lucide-react";
 import { play } from "@/lib/sound";
 import type { AiChange, AiStatementResult } from "@/lib/aiReview";
 import { useToast } from "@/components/Toasts";
@@ -187,6 +187,11 @@ export default function Upload() {
   /** Inbox files already pulled into the list, so checking again does not add them twice. */
   const seenInbox = useRef(new Set<string>());
   const [inboxCheck, setInboxCheck] = useState(0);
+  /** Emailed statements being fetched: "listing" until the inbox answers, then how many of them have arrived. */
+  const [inboxLoad, setInboxLoad] = useState<"listing" | { done: number; total: number } | null>("listing");
+  /** The first look at the inbox found nothing waiting. */
+  const [inboxEmpty, setInboxEmpty] = useState(false);
+  const emptyToldRef = useRef(false);
 
   const switchTab = (next: "files" | "email") => {
     setChosenTab(next);
@@ -235,18 +240,26 @@ export default function Upload() {
           sentAt: string | null;
         }[];
       }>("/api/inbox");
-      const opened: { file: File; inboxId: string; email: NonNullable<Item["email"]> }[] = [];
-      for (const f of d?.files ?? []) {
-        if (seenInbox.current.has(f.id)) continue;
-        seenInbox.current.add(f.id);
-        const res = await fetch(`/api/inbox/${f.id}`);
-        if (!res.ok) continue;
-        const file = new File([await res.blob()], f.filename, {
-          type: "application/pdf",
-          lastModified: Date.parse(f.receivedAt),
-        });
-        opened.push({ file, inboxId: f.id, email: { subject: f.subject, from: f.from, sentAt: f.sentAt } });
-      }
+      const fresh = (d?.files ?? []).filter((f) => !seenInbox.current.has(f.id));
+      if (inboxCheck === 0 && d && !fresh.length) setInboxEmpty(true);
+      setInboxLoad(fresh.length ? { done: 0, total: fresh.length } : null);
+      fresh.forEach((f) => seenInbox.current.add(f.id));
+      const opened = (
+        await Promise.all(
+          fresh.map(async (f) => {
+            const res = await fetch(`/api/inbox/${f.id}`).catch(() => null);
+            const blob = res?.ok ? await res.blob() : null;
+            setInboxLoad((s) => (s && s !== "listing" ? { ...s, done: s.done + 1 } : s));
+            if (!blob) return null;
+            const file = new File([blob], f.filename, {
+              type: "application/pdf",
+              lastModified: Date.parse(f.receivedAt),
+            });
+            return { file, inboxId: f.id, email: { subject: f.subject, from: f.from, sentAt: f.sentAt } };
+          }),
+        )
+      ).filter((o): o is NonNullable<typeof o> => !!o);
+      setInboxLoad(null);
       if (!opened.length) return;
       setInboxOf((prev) => ({
         ...prev,
@@ -254,10 +267,10 @@ export default function Upload() {
       }));
       setItems((prev) => {
         const have = new Set(prev.map((i) => i.id));
-        const fresh = opened.filter((o) => !have.has(fileId(o.file)));
+        const added = opened.filter((o) => !have.has(fileId(o.file)));
         return [
           ...prev,
-          ...fresh.map((o) => ({
+          ...added.map((o) => ({
             id: fileId(o.file),
             file: o.file,
             source: "email" as const,
@@ -269,6 +282,16 @@ export default function Upload() {
       });
     })();
   }, [inboxCheck]);
+
+  useEffect(() => {
+    if (!inboxEmpty || !syncOn || emptyToldRef.current) return;
+    emptyToldRef.current = true;
+    toast.push("No new statements by email", {
+      detail: "Anything that arrives shows up here for review.",
+      tone: "info",
+      cue: null,
+    });
+  }, [inboxEmpty, syncOn, toast]);
 
   function addFiles(list: FileList | File[] | null) {
     if (!list) return;
@@ -907,6 +930,22 @@ export default function Upload() {
           />
         </div>
       </div>
+
+      {inboxLoad && (
+        <div className="card rise p-5" aria-busy aria-live="polite">
+          <p className="flex items-center gap-2 text-sm text-ink2">
+            <Loader2 size={15} className="animate-spin text-accent" aria-hidden />
+            {inboxLoad === "listing"
+              ? "Checking for statements from email…"
+              : `Fetching statements from email · ${inboxLoad.done} of ${inboxLoad.total}`}
+          </p>
+          <div className="mt-4 space-y-2.5">
+            {Array.from({ length: inboxLoad === "listing" ? 2 : Math.min(3, inboxLoad.total - inboxLoad.done) || 1 }, (_, i) => (
+              <div key={i} className="h-[72px] animate-pulse rounded-xl border border-line bg-surface2/50" />
+            ))}
+          </div>
+        </div>
+      )}
 
       {items.length > 0 && (
         <div className="card rise p-5">
