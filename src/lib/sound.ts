@@ -10,6 +10,8 @@ export type Cue =
   | "unsettle"
   /** The model starts reading a statement. */
   | "scan"
+  /** The beam passes over the next card in the review: one soft glassy note. */
+  | "beam"
   /** The model finished: a rising sparkle. */
   | "sparkle"
   /** Files landed in the drop zone. */
@@ -36,6 +38,10 @@ export type Cue =
 const KEY = "outlay:sound";
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** A quiet echo the soft cues are sent into, for a sense of space. */
+let room: GainNode | null = null;
+/** Where the next beam note sits on the scale, so a run climbs gently. */
+let beamStep = 0;
 let enabled = true;
 const listeners = new Set<() => void>();
 
@@ -92,6 +98,20 @@ function audio(): AudioContext | null {
     limiter.release.value = 0.12;
     master.connect(limiter);
     limiter.connect(ctx.destination);
+    // A dark, short echo: each repeat quieter and duller than the last.
+    room = ctx.createGain();
+    const delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.32;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.32;
+    const tone = ctx.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.frequency.value = 2200;
+    room.connect(delay);
+    delay.connect(tone).connect(feedback).connect(delay);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.45;
+    tone.connect(wet).connect(master);
   }
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
@@ -194,6 +214,24 @@ function bell(c: AudioContext, at: number, freq: number, dur: number, peak: numb
   tone(c, at, freq * 3.01, dur * 0.32, peak * 0.1, "sine");
 }
 
+/** A sine with a soft onset and a long, even fade: no edge to hear. */
+function glow(c: AudioContext, at: number, freq: number, dur: number, peak: number, glide?: number, space = true) {
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, at);
+  if (glide) osc.frequency.exponentialRampToValueAtTime(glide, at + dur * 0.6);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.06, dur * 0.3));
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(gain).connect(master!);
+  if (space && room) gain.connect(room);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+const PENTATONIC = [783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
+
 export function play(cue: Cue) {
   if (!enabled) return;
   const c = audio();
@@ -234,12 +272,23 @@ export function play(cue: Cue) {
       tone(c, t + 0.09, 440, 0.15, 0.36, "sine");
       break;
     case "scan":
-      sweep(c, t, 300, 4200, 0.42, 0.75);
-      tone(c, t + 0.05, 220, 0.4, 0.16, "sine", 330);
+      // The review opening: a soft low root, then a fifth rising out of it.
+      beamStep = 0;
+      glow(c, t, 220, 1.4, 0.12, undefined, false);
+      glow(c, t + 0.06, 659.25, 1.1, 0.13);
+      glow(c, t + 0.22, 987.77, 1.2, 0.1);
       break;
+    case "beam": {
+      // One glass note per card, stepping up a pentatonic scale so any two
+      // in a row sit well together, with a quiet octave for shimmer.
+      const f = PENTATONIC[beamStep++ % PENTATONIC.length];
+      glow(c, t, f, 1.1, 0.15);
+      glow(c, t, f * 2, 0.6, 0.03, undefined, false);
+      break;
+    }
     case "sparkle":
-      [1046.5, 1318.5, 1568, 2093].forEach((f, i) => tone(c, t + i * 0.055, f, 0.22, 0.34, "sine"));
-      sweep(c, t + 0.2, 5000, 7400, 0.3, 0.26);
+      // Done: the same glass, resolving upward to the octave.
+      [1046.5, 1318.51, 1567.98, 2093].forEach((f, i) => glow(c, t + i * 0.07, f, 0.9 + i * 0.15, 0.13));
       break;
     case "drop":
       tone(c, t, 150, 0.16, 0.62, "sine", 60);
