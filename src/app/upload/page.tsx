@@ -107,31 +107,12 @@ interface AiProgress {
   cards: number;
 }
 
-interface ReadProgress {
-  /** Files in this run and how many are done. */
-  total: number;
-  done: number;
-  /** Cards identified so far; the wallet stands in until the first one is. */
-  deck: OverlayCard[];
-  /** Transactions read so far, or the files themselves before any are. */
-  merchants: string[];
-}
-
 interface AiOutcome {
   statements: (AiStatementResult & { file: string; card: CardRow | null })[];
   error?: string;
   /** The saved statements to send again when the review failed. */
   retry?: { statementId: string; item: Item }[];
 }
-
-const READ_STAGES = [
-  "Unlocking each PDF",
-  "Reading every transaction",
-  "Matching each one to its card",
-];
-
-const sameCard = (a: OverlayCard, b: OverlayCard) =>
-  a.bankId === b.bankId && a.label === b.label && a.last4 === b.last4;
 
 const STATUS_LABEL: Record<Status, string> = {
   queued: "Queued",
@@ -169,8 +150,6 @@ export default function Upload() {
   const [ai, setAi] = useState<AiInfo>({ configured: false, limit: 2 });
   const [aiProgress, setAiProgress] = useState<AiProgress | null>(null);
   const [aiOutcome, setAiOutcome] = useState<AiOutcome | null>(null);
-  const [readProgress, setReadProgress] = useState<ReadProgress | null>(null);
-  const readRun = useRef(0);
   const [decisions, setDecisions] = useState<
     Record<string, { keep: boolean; category: string }>
   >({});
@@ -459,32 +438,6 @@ export default function Upload() {
     reading.current = true;
     setBusy(true);
     const tried = new Set<string>();
-    const waiting = itemsRef.current.filter(
-      (i) => i.status === "queued" || also.includes(i.status),
-    );
-    // A batch gets the scanning panel; a single file reads too fast to need it.
-    const showPanel = waiting.length > 1;
-    const identified: OverlayCard[] = [];
-    const read: string[] = [];
-    const wallet = cards.map((c) => ({
-      bankId: c.bank_id,
-      label: c.card_label,
-      last4: c.last4,
-    }));
-    const report = (done: number, total: number) =>
-      setReadProgress({
-        total,
-        done,
-        deck: identified.length ? [...identified] : wallet,
-        merchants: read.length
-          ? [...read]
-          : waiting.map((i) => i.email?.subject || i.file.name),
-      });
-    if (showPanel) {
-      readRun.current++;
-      play("scan");
-      report(0, waiting.length);
-    }
     try {
       for (;;) {
         const next = itemsRef.current.find(
@@ -503,14 +456,6 @@ export default function Upload() {
           error: "Could not read this file.",
         }));
         play(done.parsed ? "read" : "error");
-        if (showPanel) {
-          const card = cardForOverlay(done);
-          if (card && !identified.some((c) => sameCard(c, card)))
-            identified.push(card);
-          if (done.parsed)
-            read.push(...done.parsed.transactions.map((t) => t.description));
-          report(tried.size, Math.max(waiting.length, tried.size));
-        }
         // Kept if the list was cleared or the file removed mid-read.
         setItems((prev) => prev.map((i) => (i.id === next.id ? done : i)));
         itemsRef.current = itemsRef.current.map((i) =>
@@ -520,22 +465,7 @@ export default function Upload() {
     } finally {
       reading.current = false;
       setBusy(false);
-      setReadProgress(null);
     }
-  }
-
-  /** The card a read statement belongs to: the one in the wallet, or what the statement says it is. */
-  function cardForOverlay(item: Item): OverlayCard | null {
-    const own = cards.find((c) => c.id === item.cardId);
-    if (own)
-      return { bankId: own.bank_id, label: own.card_label, last4: own.last4 };
-    const d = item.parsed?.detection;
-    if (!d?.bankId) return null;
-    return {
-      bankId: d.bankId,
-      label: d.productName ?? d.bankName ?? "Credit card",
-      last4: d.last4,
-    };
   }
 
   /**
@@ -1667,18 +1597,6 @@ export default function Upload() {
             </p>
           )}
         </div>
-      )}
-
-      {readProgress && (
-        <AiOverlay
-          key={`read-${readRun.current}`}
-          kicker="Reading your statements"
-          title={`${readProgress.done} of ${readProgress.total} statements read`}
-          footnote="Each PDF is unlocked and read on its own. Nothing is saved until you approve it."
-          stages={READ_STAGES}
-          cards={readProgress.deck}
-          merchants={readProgress.merchants}
-        />
       )}
 
       {aiProgress && (
