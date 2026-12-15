@@ -25,10 +25,10 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
   <img src="docs/screenshots/dashboard.png" width="900" alt="Dashboard for December: twelve cards with the one due first shown as a card and the rest ranked by what they still owe, total due as spends less refunds plus anything carried over, a bills panel with five of eight settled and three due soon, how the bill built up and the category split">
 </p>
 
-**AI that shows its work.** Reading a batch of statements, whether dropped in or pulled from email, scans each card as it is identified. Saving sends only merchant names to the model, never amounts or card details, and every card in the batch is scanned in turn, in its own design and with your name on it, while the categories are refined. The same review runs from the Transactions page across every card it covers.
+**AI that shows its work.** Saving a batch sends only merchant names to the model, never amounts or card details, and every card in the batch is scanned in turn, in its own design and with your name on it, while the categories are refined. The same review runs from the Transactions page across every card it covers.
 
 <p align="center">
-  <img src="docs/screenshots/ai-review.gif" width="600" alt="Importing five statements: each card is scanned as its statement is read, then the AI review cycles the five cards in their own designs to the front while merchant names are read through its three stages">
+  <img src="docs/screenshots/ai-review.gif" width="600" alt="The AI review after saving five statements: the five cards in their own designs cycle to the front under a scanning beam while merchant names are read through the three stages of the review">
 </p>
 
 **What changed.** Each category with its last six months on its own scale, this month's spend and the move from last month.
