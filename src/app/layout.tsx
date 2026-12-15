@@ -7,7 +7,7 @@ import ToastProvider from "@/components/Toasts";
 import RouteProgress from "@/components/RouteProgress";
 import ApiCache from "@/components/ApiCache";
 import CelebrationHost from "@/components/Celebration";
-import { APP_NAME, APP_TAGLINE, DEVELOPER } from "@/lib/developer";
+import { APP_NAME, DEVELOPER } from "@/lib/developer";
 import { siteUrl } from "@/lib/site";
 import StructuredData from "@/components/StructuredData";
 import ThemeIcon from "@/components/ThemeIcon";
@@ -19,7 +19,7 @@ const plexSans = IBM_Plex_Sans({
 });
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
-const description = `${APP_TAGLINE} Unlocks password-protected statement PDFs, validates them against the printed totals, categorises every transaction, and analyses spend across all your cards. Built by ${DEVELOPER.name}.`;
+const description = `All your credit cards in one place. Outlay opens the statement your bank emails you, checks the bank's maths, and shows what you owe, when it is due and where your money went. Built by ${DEVELOPER.name}.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

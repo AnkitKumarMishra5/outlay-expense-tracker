@@ -5,7 +5,7 @@ import { ImageResponse } from "next/og";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt =
-  "Outlay by Ankit Kumar Mishra. Every card you hold, reconciled every month. Expense tracker and validator for Indian credit card statements";
+  "Outlay by Ankit Kumar Mishra. All your credit cards in one place: what you owe, when it is due, where your money went and the best card to use";
 
 export default async function OpengraphImage() {
   const mark = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/brand/mark-dark-144.png"))).toString("base64")}`;
@@ -35,17 +35,22 @@ export default async function OpengraphImage() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div style={{ fontSize: 60, fontWeight: 700, letterSpacing: -2, lineHeight: 1.1, maxWidth: 940 }}>
-            Every card you hold, reconciled every month
+            All your credit cards, in one place
           </div>
           <div style={{ fontSize: 29, color: "#b6c4d6", maxWidth: 940 }}>
-            Opens the password-protected statement your bank emails you, checks the totals against the bank&apos;s own
-            figures, and tracks spending and dues across every card.
+            Opens the statement your bank emails you, checks the bank&apos;s maths, and shows what you owe, when it is
+            due and where your money went.
           </div>
         </div>
-        <div style={{ display: "flex", gap: 14, fontSize: 22, color: "#7f8fa5" }}>
-          <div style={{ border: "1px solid #1e2b3d", borderRadius: 999, padding: "8px 20px" }}>12 checks per statement</div>
-          <div style={{ border: "1px solid #1e2b3d", borderRadius: 999, padding: "8px 20px" }}>AES-256-GCM at rest</div>
-          <div style={{ border: "1px solid #1e2b3d", borderRadius: 999, padding: "8px 20px" }}>Next.js · Postgres</div>
+        <div style={{ display: "flex", gap: 12, fontSize: 20, color: "#9fb0c6" }}>
+          {["Bills and due dates", "Where your money went", "Best card for each buy", "Straight from your email"].map((f) => (
+            <div
+              key={f}
+              style={{ display: "flex", alignItems: "center", flexShrink: 0, border: "1px solid #24344a", borderRadius: 999, padding: "10px 18px" }}
+            >
+              {f}
+            </div>
+          ))}
         </div>
       </div>
     ),
