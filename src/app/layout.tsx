@@ -23,7 +23,10 @@ const description = `All your credit cards in one place. Outlay opens the statem
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: `${APP_NAME} by ${DEVELOPER.name}`, template: `%s · ${APP_NAME}` },
+  title: {
+    default: `${APP_NAME}: Credit card statement tracker for India | ${DEVELOPER.name}`,
+    template: `%s · ${APP_NAME}`,
+  },
   description,
   applicationName: APP_NAME,
   icons: {

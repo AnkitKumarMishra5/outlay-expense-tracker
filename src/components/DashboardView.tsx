@@ -43,8 +43,11 @@ export default function DashboardView({
   onCardsChanged,
   onSettle,
   empty,
+  headingLevel = 1,
 }: {
   title: string;
+  /** The demo on the landing page sits under that page's own heading, so it is a level down. */
+  headingLevel?: 1 | 2;
   cards: CardRow[];
   data: Analytics;
   /** Arrives after the rest of the page; its panels wait rather than block it. */
@@ -207,7 +210,11 @@ export default function DashboardView({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        {headingLevel === 1 ? (
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        ) : (
+          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        )}
         <div className="ml-auto min-w-0">
           <MonthPicker value={month} months={months ?? []} onChange={onMonth} />
         </div>

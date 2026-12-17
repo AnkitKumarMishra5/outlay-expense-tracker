@@ -8,7 +8,10 @@ if (!key) {
   process.exit(1);
 }
 const host = new URL(site).host;
-const urlList = ["/", "/privacy", "/terms", "/llms.txt"].map((p) => site + p);
+// Every page the live sitemap lists, so new public pages are included without editing this file.
+const sitemap = await fetch(`${site}/sitemap.xml`).then((r) => (r.ok ? r.text() : ""));
+const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+const urlList = [...new Set([...(listed.length ? listed : ["/", "/privacy", "/terms"].map((p) => site + p)), `${site}/llms.txt`])];
 const res = await fetch("https://api.indexnow.org/indexnow", {
   method: "POST",
   headers: { "Content-Type": "application/json; charset=utf-8" },
