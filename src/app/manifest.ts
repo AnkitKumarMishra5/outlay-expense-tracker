@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Outlay",
     short_name: "Outlay",
-    description: "Expense tracker, validator and analyser for Indian credit card statements.",
+    description: "All your credit cards in one place: what you owe, when it is due and where your money went.",
     start_url: "/",
     display: "standalone",
     background_color: "#080d15",

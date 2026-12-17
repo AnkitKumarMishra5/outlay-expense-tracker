@@ -80,14 +80,14 @@ export default function Landing() {
           className="rise mx-auto mt-5 max-w-3xl text-balance text-3xl font-semibold leading-tight tracking-tight sm:text-5xl"
           style={{ "--d": "60ms" } as React.CSSProperties}
         >
-          Every card you hold, reconciled every month
+          All your credit cards, in one place
         </h1>
         <p
           className="rise mx-auto mt-4 max-w-2xl text-balance text-sm text-ink2 sm:text-base"
           style={{ "--d": "120ms" } as React.CSSProperties}
         >
-          Upload the statement your bank emails you. Outlay opens the password-protected PDF, checks the totals against
-          the bank&apos;s own figures, and tracks spending and dues across every card.
+          Upload the statement your bank emails you, or let it arrive by itself. Outlay opens the password-protected PDF,
+          checks the bank&apos;s maths, and shows what you owe, when it is due and where your money went.
         </p>
         <div
           className="rise mt-7 flex flex-wrap items-center justify-center gap-3"
@@ -155,6 +155,7 @@ export default function Landing() {
               <DemoCardholder name={SAMPLE_IDENTITY.name}>
               <DashboardView
                 title="Dashboard"
+                headingLevel={2}
                 demo
                 cards={DEMO_CARDS}
                 data={data}
