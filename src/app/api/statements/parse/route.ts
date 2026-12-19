@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   }
 
   const c = await db();
-  const allCardsRs = await c.execute("SELECT id, bank_id, last4_enc, first4_enc, password_enc FROM cards WHERE user_id = $1", [userId]);
+  const allCardsRs = await c.execute("SELECT id, bank_id, last4_enc, first4_enc, password_enc, fee_type FROM cards WHERE user_id = $1", [userId]);
   const allCards = (
     allCardsRs.rows as unknown as {
       id: string;
@@ -38,11 +38,13 @@ export async function POST(req: NextRequest) {
       last4_enc: string | null;
       first4_enc: string | null;
       password_enc: string | null;
+      fee_type: "paid" | "ltf" | null;
     }[]
   ).map((r) => ({
     id: r.id,
     bank_id: r.bank_id,
     password_enc: r.password_enc,
+    fee_type: r.fee_type,
     last4: decryptOrNull(r.last4_enc, userId),
     first4: decryptOrNull(r.first4_enc, userId),
   }));
@@ -176,7 +178,7 @@ export async function POST(req: NextRequest) {
     dueDate: r.due_date as string | null,
     totalDue: r.total_due != null ? Number(r.total_due) : null,
   }));
-  const checks = runChecks(parsed, priors);
+  const checks = runChecks(parsed, priors, null, matched?.fee_type ?? null);
   log.info("statement.parse", {
     userId,
     bank: detection.bankId,

@@ -343,7 +343,7 @@ export default function CardRail({
       </div>
 
       {hero && (
-        <div className="mb-4">
+        <div className="mb-4" data-tilt-zone>
           <div className="deck-clip">
           <div className={`deck ${cards.length >= 3 ? "deck-deal" : ""}`}>
           {rest.map((c, i) => (
@@ -417,7 +417,7 @@ export default function CardRail({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search cards…"
-          className="mb-3 w-full rounded-lg border border-line bg-surface2 px-3 py-1.5 text-xs outline-none placeholder:text-muted focus:border-accent"
+          className="quiet-focus mb-3 w-full rounded-lg border border-line bg-surface2 px-3 py-1.5 text-xs outline-none placeholder:text-muted focus:border-accent"
         />
       )}
 

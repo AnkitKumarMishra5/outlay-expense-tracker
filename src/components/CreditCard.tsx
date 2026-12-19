@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { bankById } from "@/lib/banks";
 import { formatHolder, useCardholder } from "@/lib/cardholder";
 import { skinFor } from "@/lib/cardSkins";
@@ -59,25 +59,69 @@ export default function CreditCard({
     `linear-gradient(147deg, ${deep} 0%, ${bank.color} 52%, color-mix(in srgb, ${bank.c2} 78%, ${bank.color}) 100%)`,
   ].join(", ");
 
-  function onMove(e: React.MouseEvent) {
+  // Tilts toward the cursor from the moment it comes near: the card's surroundings, marked data-tilt-zone, count
+  // too. Updates are batched to one per frame and the card only holds a GPU layer while it is moving.
+  useEffect(() => {
     const el = ref.current;
-    if (!el || !tilt || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (size === "sm") return;
-    const r = el.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width - 0.5;
-    const py = (e.clientY - r.top) / r.height - 0.5;
-    el.style.setProperty("--ry", `${(px * 10).toFixed(2)}deg`);
-    el.style.setProperty("--rx", `${(-py * 10).toFixed(2)}deg`);
-    el.style.setProperty("--gx", `${(px * 100 + 50).toFixed(1)}%`);
-    el.style.setProperty("--gy", `${(py * 100 + 50).toFixed(1)}%`);
-    el.style.setProperty("--tiltx", `${(px * 26).toFixed(1)}`);
-  }
+    if (!el || !tilt || size === "sm") return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const zone = (el.closest("[data-tilt-zone]") as HTMLElement | null) ?? el;
+    let rect: DOMRect | null = null;
+    let frame = 0;
+    let settle = 0;
+    let x = 0;
+    let y = 0;
 
-  function onLeave() {
-    const el = ref.current;
-    el?.style.setProperty("--rx", "0deg");
-    el?.style.setProperty("--ry", "0deg");
-  }
+    const paint = () => {
+      frame = 0;
+      if (!rect) return;
+      const clamp = (n: number) => Math.max(-0.5, Math.min(0.5, n));
+      const px = clamp((x - rect.left) / rect.width - 0.5);
+      const py = clamp((y - rect.top) / rect.height - 0.5);
+      el.style.setProperty("--ry", `${(px * 16).toFixed(2)}deg`);
+      el.style.setProperty("--rx", `${(-py * 14).toFixed(2)}deg`);
+      el.style.setProperty("--gx", `${(px * 100 + 50).toFixed(1)}%`);
+      el.style.setProperty("--gy", `${(py * 100 + 50).toFixed(1)}%`);
+      el.style.setProperty("--tiltx", `${(px * 26).toFixed(1)}`);
+    };
+    const enter = () => {
+      window.clearTimeout(settle);
+      rect = el.getBoundingClientRect();
+      el.classList.add("is-tilting");
+    };
+    const move = (e: PointerEvent) => {
+      if (!rect) enter();
+      x = e.clientX;
+      y = e.clientY;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    const leave = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      rect = null;
+      el.style.setProperty("--rx", "0deg");
+      el.style.setProperty("--ry", "0deg");
+      settle = window.setTimeout(() => el.classList.remove("is-tilting"), 450);
+    };
+    const forget = () => (rect = null);
+
+    zone.addEventListener("pointerenter", enter);
+    zone.addEventListener("pointermove", move, { passive: true });
+    zone.addEventListener("pointerleave", leave);
+    window.addEventListener("scroll", forget, { passive: true });
+    window.addEventListener("resize", forget);
+    return () => {
+      zone.removeEventListener("pointerenter", enter);
+      zone.removeEventListener("pointermove", move);
+      zone.removeEventListener("pointerleave", leave);
+      window.removeEventListener("scroll", forget);
+      window.removeEventListener("resize", forget);
+      cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
+      el.classList.remove("is-tilting");
+    };
+  }, [tilt, size]);
 
   const contactless = (s: number) => (
     <svg width={s} height={s} viewBox="0 0 18 18" fill="none" aria-hidden>
@@ -102,8 +146,6 @@ export default function CreditCard({
   return (
     <div
       ref={ref}
-      onMouseMove={onMove}
-      onMouseLeave={onLeave}
       className={`cc ${tilt ? "tilt" : ""} flex flex-col ${size === "sm" ? "p-3" : "p-4"} ${className}`}
       style={{ background: skin ? skin.bg : mesh, color: fg }}
     >

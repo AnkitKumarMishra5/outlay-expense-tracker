@@ -154,7 +154,7 @@ function Slot({
 }) {
   const full = open || last;
   return (
-    <div className={`wallet-slot ${full ? "" : "is-peek"}`} style={full ? undefined : { height: PEEK }}>
+    <div className={`wallet-slot ${full ? "" : "is-peek"}`} style={full ? undefined : { height: PEEK }} data-tilt-zone={open || undefined}>
       <button
         type="button"
         onClick={onToggle}
@@ -164,7 +164,7 @@ function Slot({
       >
         <CreditCard bankId={card.bank_id} label={card.card_label} last4={card.last4} tilt={open} />
       </button>
-      {card.fee_type && <FeeBadge type={card.fee_type} />}
+      <FeeBadge type={card.fee_type ?? null} />
       {open && <div className="wallet-details">{details(card)}</div>}
     </div>
   );
@@ -294,7 +294,13 @@ function DragItem({
 }
 
 /** Paid or lifetime free, as a tab tucked behind the card's right edge so it shows even when the card sits in the stack. */
-export function FeeBadge({ type }: { type: "paid" | "ltf" }) {
+export function FeeBadge({ type }: { type: "paid" | "ltf" | null }) {
+  if (!type)
+    return (
+      <span className="fee-badge is-unset" title="Yearly fee not set. Open the card to mark it lifetime free or paid.">
+        Fee?
+      </span>
+    );
   return (
     <span className={`fee-badge ${type === "paid" ? "is-paid" : "is-ltf"}`} title={type === "paid" ? "Charges a yearly fee" : "Lifetime free"}>
       {type === "paid" ? "Paid" : "LTF"}

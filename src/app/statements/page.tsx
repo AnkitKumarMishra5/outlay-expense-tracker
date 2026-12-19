@@ -5,8 +5,8 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import BankBadge from "@/components/BankBadge";
-import { inr, monthTitle } from "@/lib/format";
+import CardThumb from "@/components/CardThumb";
+import { inr, isSettled, monthTitle } from "@/lib/format";
 import MonthPicker from "@/components/MonthPicker";
 import { Check } from "@/lib/types";
 import { parseReviewed, withReviewed } from "@/lib/checks";
@@ -38,6 +38,17 @@ interface Row {
 /** A statement belongs to the month it was generated in. */
 const dateOf = (s: Row) => s.statement_date ?? s.period_end ?? s.due_date ?? s.created_at.slice(0, 10);
 const monthOf = (s: Row) => s.statement_month ?? dateOf(s).slice(0, 7);
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 2026-11-12 as 12 Nov. */
+const short = (iso: string) => `${Number(iso.slice(8, 10))} ${MON[Number(iso.slice(5, 7)) - 1] ?? ""}`;
+
+/** The billing period as the statement gives it, in words. */
+function periodOf(s: Row): string {
+  if (s.period_start && s.period_end) return `${short(s.period_start)} – ${short(s.period_end)}`;
+  if (s.statement_date) return `Billed ${short(s.statement_date)}`;
+  return `Added ${short(s.created_at.slice(0, 10))}`;
+}
 
 export default function Statements() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -144,135 +155,149 @@ export default function Statements() {
       {rows.length === 0 ? (
         <div className="card p-14 text-center text-sm text-ink2">No statements saved yet.</div>
       ) : (
-        <div ref={listRef} className="space-y-6">
-          {groups.map((group) => (
-            <section key={group.month} aria-label={`${monthTitle(group.month)} statements`}>
-              <div className="mb-2 flex flex-wrap items-baseline gap-x-2 px-1">
-                <h2 className="text-sm font-medium text-ink">{monthTitle(group.month)}</h2>
-                <span className="text-xs text-muted">
-                  {group.items.length} statement{group.items.length === 1 ? "" : "s"} ·{" "}
-                  <span className="tabular">{inr(group.due)}</span> due
-                </span>
-              </div>
-              <ul className="space-y-2">
-                {group.items.map((s, i) => {
-                  const checks = withReviewed(JSON.parse(s.checks_json || "[]") as Check[], parseReviewed(s.reviewed_checks));
-                  const issues = checks.filter((c) => c.status !== "pass" && !c.reviewed);
-                  const warns = issues.filter((c) => c.status === "warn").length;
-                  const fails = issues.filter((c) => c.status === "fail").length;
-                  const reviewedCount = checks.filter((c) => c.reviewed).length;
-                  const checkHint = issues.length
-                    ? issues.map((c) => `${c.status === "fail" ? "Failed" : "Warning"}: ${c.label}`).join("\n")
-                    : reviewedCount
-                      ? `All ${checks.length} checks passed or reviewed`
-                      : `All ${checks.length} checks passed`;
-                  const due = Number(s.total_due ?? s.total_debits);
-                  return (
-                    <li key={s.id} data-reveal style={{ "--d": `${Math.min(i, 8) * 55}ms` } as React.CSSProperties}>
-                      <Link href={`/statements/${s.id}`} className="card card-hover flex flex-wrap items-center gap-3 p-4">
-                        <BankBadge bankId={s.bank_id} size={34} />
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium">
-                            {s.card_label} {s.last4 && <span className="text-xs text-muted tabular">•••• {s.last4}</span>}
-                          </p>
-                          <p className="text-xs text-muted">
-                            {s.period_start
-                              ? `${s.period_start} → ${s.period_end}`
-                              : s.statement_date
-                                ? `statement ${s.statement_date}`
-                                : `uploaded ${s.created_at.slice(0, 10)}`}{" "}
-                            · {s.txn_count} transactions
-                            {s.due_date && <> · due {s.due_date}</>}
-                          </p>
-                          <span className="mt-1.5 inline-flex">
-                            <PaidToggle
-                              statementId={s.id}
-                              paidAt={s.paid_at}
-                              dueDate={s.due_date}
-                              totalDue={s.total_due}
-                              onChanged={load}
-                              compact
-                              card={{ bankId: s.bank_id, label: s.card_label, last4: s.last4 }}
-                            />
-                          </span>
-                        </div>
-                        <div className="ml-auto flex items-center gap-4 text-sm">
-                          {/* How the reading checked out, as a symbol. Kept out of
-                              green so it never reads as the bill being paid. */}
-                          <span role="img" aria-label={checkHint} data-hint={checkHint} className="hint inline-flex items-center gap-2.5 text-xs">
-                            {issues.length === 0 ? (
-                              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden className="text-muted">
-                                <path d="M12 3.2 19 6v5.2c0 4.4-2.9 8.1-7 9.6-4.1-1.5-7-5.2-7-9.6V6l7-2.8z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-                                <path d="m8.8 12.1 2.2 2.2 4.3-4.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
+        <div ref={listRef} className="space-y-8">
+          {groups.map((group) => {
+            const settled = group.items.filter((s) => isSettled(s.paid_at, s.total_due));
+            const settledDue = settled.reduce((sum, s) => sum + Math.max(0, Number(s.total_due ?? 0)), 0);
+            const share = group.due > 0 ? Math.min(100, (settledDue / group.due) * 100) : 0;
+            return (
+              <section key={group.month} aria-label={`${monthTitle(group.month)} statements`} className="space-y-3">
+                <div className="card stmt-summary p-4 sm:p-5">
+                  <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                    <div>
+                      <p className="text-xs text-muted">{monthTitle(group.month)}</p>
+                      <p className="mt-0.5 text-2xl font-semibold tracking-tight tabular">{inr(group.due)}</p>
+                      <p className="text-xs text-ink2">
+                        due across {group.items.length} statement{group.items.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <p className="text-xs text-ink2">
+                      <span className="font-medium text-ink tabular">{settled.length}</span> of{" "}
+                      <span className="tabular">{group.items.length}</span> settled
+                    </p>
+                  </div>
+                  <div className="stmt-progress mt-3" role="img" aria-label={`${Math.round(share)}% of the amount due is settled`}>
+                    <span style={{ width: `${share}%` }} />
+                  </div>
+                </div>
+                <ul className="space-y-2">
+                  {group.items.map((s, i) => {
+                    const checks = withReviewed(JSON.parse(s.checks_json || "[]") as Check[], parseReviewed(s.reviewed_checks));
+                    const issues = checks.filter((c) => c.status !== "pass" && !c.reviewed);
+                    const warns = issues.filter((c) => c.status === "warn").length;
+                    const fails = issues.filter((c) => c.status === "fail").length;
+                    const reviewedCount = checks.filter((c) => c.reviewed).length;
+                    const checkHint = issues.length
+                      ? issues.map((c) => `${c.status === "fail" ? "Failed" : "Warning"}: ${c.label}`).join("\n")
+                      : reviewedCount
+                        ? `All ${checks.length} checks passed or reviewed`
+                        : `All ${checks.length} checks passed`;
+                    const due = Number(s.total_due ?? s.total_debits);
+                    return (
+                      <li key={s.id} data-reveal style={{ "--d": `${Math.min(i, 8) * 45}ms` } as React.CSSProperties}>
+                        <Link href={`/statements/${s.id}`} className="card card-hover stmt-row group">
+                          <CardThumb bankId={s.bank_id} label={s.card_label} width={52} />
+                          <div className="stmt-main min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {s.card_label}
+                              {s.last4 && <span className="ml-1.5 text-xs font-normal text-muted tabular">•• {s.last4}</span>}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-muted">
+                              {periodOf(s)} · {s.txn_count} txn{s.txn_count === 1 ? "" : "s"}
+                            </p>
+                          </div>
+                          <div className="stmt-amount text-right">
+                            <p className="text-[15px] font-semibold tabular">{inr(Math.abs(due))}</p>
+                            {due < 0 && !s.paid_at ? (
+                              <p className="text-[11px] font-medium text-good">In credit</p>
+                            ) : s.total_due == null && !s.paid_at ? (
+                              <p className="text-[11px] text-muted">Spends</p>
                             ) : (
-                              <>
-                                {fails > 0 && (
-                                  <span className="inline-flex items-center gap-1 font-medium text-bad tabular">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-                                      <circle cx="12" cy="12" r="8.6" stroke="currentColor" strokeWidth="1.8" />
-                                      <path d="m9.2 9.2 5.6 5.6m0-5.6-5.6 5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                                    </svg>
-                                    {fails}
-                                  </span>
-                                )}
-                                {warns > 0 && (
-                                  <span className="inline-flex items-center gap-1 font-medium text-warn tabular">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-                                      <path d="M12 4.2 2.9 19.5h18.2L12 4.2z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                                      <path d="M12 10v4.2m0 2.6h.01" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-                                    </svg>
-                                    {warns}
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </span>
-                          {/* What the bill came to, the way the statement leads
-                              with it; spend only when no total was printed. */}
-                          <span className="flex min-w-[5.5rem] flex-col items-end gap-1">
-                            <span className="font-medium tabular">{inr(Math.abs(due))}</span>
-                            {s.paid_at ? (
-                              <span className="settled-seal" title={`Settled on ${s.paid_at.slice(0, 10)}`}>
-                                Settled
-                              </span>
-                            ) : due < 0 ? (
-                              <span className="text-[10px] uppercase tracking-wider text-good">in credit</span>
-                            ) : (
-                              <span className="text-[10px] uppercase tracking-wider text-muted">
-                                {s.total_due != null ? "due" : "spends"}
-                              </span>
-                            )}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Delete the ${s.card_label} statement`}
-                            title="Delete this statement"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setPendingDelete(s);
-                            }}
-                            className="rounded-lg border border-line p-1.5 text-muted transition-colors hover:border-bad/50 hover:text-bad disabled:opacity-40"
-                          >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-                              <path
-                                d="M4 7h16M10 4h4M9 7v12m6-12v12M6 7l1 13h10l1-13"
-                                stroke="currentColor"
-                                strokeWidth="1.7"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
+                              <PaidToggle
+                                part="status"
+                                compact
+                                statementId={s.id}
+                                paidAt={s.paid_at}
+                                dueDate={s.due_date}
+                                totalDue={s.total_due}
+                                onChanged={load}
                               />
-                            </svg>
-                          </button>
-                        </div>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
+                            )}
+                          </div>
+                          <div className="stmt-foot">
+                              {/* How the reading checked out. Blue rather than green, so it never reads as paid. */}
+                              <span
+                                role="img"
+                                aria-label={checkHint}
+                                data-hint={checkHint}
+                                className={`hint stmt-checks ${fails ? "is-bad" : warns ? "is-warn" : "is-ok"}`}
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
+                                  {fails ? (
+                                    <>
+                                      <circle cx="12" cy="12" r="8.6" stroke="currentColor" strokeWidth="2" />
+                                      <path d="M12 7.8v5m0 3.2h.01" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                                    </>
+                                  ) : warns ? (
+                                    <>
+                                      <path d="M12 4.2 2.9 19.5h18.2L12 4.2z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                                      <path d="M12 10v4.2m0 2.6h.01" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+                                    </>
+                                  ) : (
+                                    <>
+                                      <path d="M12 3.2 19 6v5.2c0 4.4-2.9 8.1-7 9.6-4.1-1.5-7-5.2-7-9.6V6l7-2.8z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                                      <path d="m8.8 12.1 2.2 2.2 4.3-4.4" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+                                    </>
+                                  )}
+                                </svg>
+                                {fails
+                                  ? `${fails} issue${fails === 1 ? "" : "s"}${warns ? ` · ${warns} warning${warns === 1 ? "" : "s"}` : ""}`
+                                  : warns
+                                    ? `${warns} warning${warns === 1 ? "" : "s"}`
+                                    : "Verified"}
+                              </span>
+                              <span className="stmt-actions">
+                                <PaidToggle
+                                  part="action"
+                                  compact
+                                  statementId={s.id}
+                                  paidAt={s.paid_at}
+                                  dueDate={s.due_date}
+                                  totalDue={s.total_due}
+                                  onChanged={load}
+                                  card={{ bankId: s.bank_id, label: s.card_label, last4: s.last4 }}
+                                />
+                              <button
+                                type="button"
+                                aria-label={`Delete the ${s.card_label} statement`}
+                                title="Delete this statement"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setPendingDelete(s);
+                                }}
+                                className="stmt-icon is-delete"
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+                                  <path
+                                    d="M4 7h16M10 4h4M9 7v12m6-12v12M6 7l1 13h10l1-13"
+                                    stroke="currentColor"
+                                    strokeWidth="1.7"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </svg>
+                              </button>
+                              </span>
+                          </div>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

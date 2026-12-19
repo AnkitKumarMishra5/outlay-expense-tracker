@@ -229,6 +229,9 @@ export default function Upload() {
   // Statements that arrived by email join the review list as if they had been
   // dropped in, so they are read, checked and saved together with any others.
   useEffect(() => {
+    // A check that is superseded (a remount, or a newer check) drops its result,
+    // so only one check claims the statements and decides the list is empty.
+    let stale = false;
     void (async () => {
       const d = await getJson<{
         files: {
@@ -240,6 +243,7 @@ export default function Upload() {
           sentAt: string | null;
         }[];
       }>("/api/inbox");
+      if (stale) return;
       const fresh = (d?.files ?? []).filter((f) => !seenInbox.current.has(f.id));
       if (inboxCheck === 0 && d && !fresh.length) setInboxEmpty(true);
       setInboxLoad(fresh.length ? { done: 0, total: fresh.length } : null);
@@ -248,7 +252,7 @@ export default function Upload() {
         await Promise.all(
           fresh.map(async (f) => {
             const res = await fetch(`/api/inbox/${f.id}`).catch(() => null);
-            const blob = res?.ok ? await res.blob() : null;
+            const blob = res?.ok ? await res.blob().catch(() => null) : null;
             setInboxLoad((s) => (s && s !== "listing" ? { ...s, done: s.done + 1 } : s));
             if (!blob) return null;
             const file = new File([blob], f.filename, {
@@ -280,7 +284,12 @@ export default function Upload() {
           })),
         ];
       });
-    })();
+    })().catch(() => {
+      if (!stale) setInboxLoad(null);
+    });
+    return () => {
+      stale = true;
+    };
   }, [inboxCheck]);
 
   useEffect(() => {
@@ -396,7 +405,7 @@ export default function Upload() {
       prev.map((i) => {
         if (i.id !== itemId || !i.parsed) return i;
         const kept = i.parsed.checks.filter(
-          (c) => c.id === "continuity" || c.id === "already-saved",
+          (c) => c.id === "continuity" || c.id === "already-saved" || c.id === "ltf-fee",
         );
         const parsed = { ...i.parsed, transactions: next };
         return {

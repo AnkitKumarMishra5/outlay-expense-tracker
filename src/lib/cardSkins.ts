@@ -180,6 +180,7 @@ export const SKINS: Record<string, Skin> = {
 
   "Uni NX Wave": s("yes", "matte", "linear-gradient(90deg, transparent 45%, #f0e97c 45%, #f0e97c 87%, transparent 87%) 0 40% / 100% 2.6% no-repeat, linear-gradient(#026059, #026059) 0 40% / 100% 2.6% no-repeat, linear-gradient(225deg, #48d0c6, #0ec2b2 30%, #02c0af)", W, { texture: "grain", textureColor: "#ffffff" }),
   Eterna: s("bobcard", "matte", lin(135, "#2b5260", "#16323c 50%", "#0a1a20"), W, { label: { at: "top-right", style: "spaced", color: "#c9a24a" }, motifs: [m("spiral", 24, 60, 40, "#1e9fd0"), m("waves", 72, 76, 60, "#b8c4c8", { o: 0.35 })] }),
+  "HPCL Energie": s("bobcard", "gloss", lin(100, "#4a5a16", "#2e4c14 28%", "#163c12 58%", "#06260c"), W, { texture: "grain", textureColor: "#0c2208", label: { at: "top-right", style: "spaced" }, motifs: [full("interchange", "#c4d97a", 0.9)] }),
   "Premier@bobcard": s("bobcard", "matte", "#7a1a14", W, { label: { at: "top-right", style: "serif" }, motifs: [full("mandala", "#9a2a22", 0.6)] }),
   Easy: s("bobcard", "gloss", lin(90, "#1f6fd6", "#3d8ef0 56%", "#2b3f9a 56%"), W, { texture: "pinstripe", textureColor: "#ffffff", label: { at: "top-right" } }),
   Snapdeal: s("bobcard", "matte", "#e8335a", W, { texture: "grain", textureColor: "#000000", label: { at: "top-right" }, motifs: [m("shopping-bag", 50, 54, 16, "#f5b8c4")] }),
@@ -188,7 +189,7 @@ export const SKINS: Record<string, Skin> = {
   Scapia: s("federal", "matte", lin(180, "#141414", "#141414 18%", "#f44b22 18%", "#f04a22"), W, { label: { at: "top-right" }, motifs: [full("scapia-hill", "#e6401d"), full("scapia-scene", "#000000")] }),
   Imperio: s("federal", "matte", "#050505", W, { label: { at: "top-right", style: "serif" }, motifs: [full("lioness", "#000000")] }),
   Signet: s("federal", "matte", "#0a0a0a", W, { label: { at: "top-right", style: "serif" }, motifs: [m("hummingbird", 56, 50, 52, "#7a7a7a")] }),
-  "Celesta@federal": s("federal", "matte", "#0a0a0a", W, { vertical: true, label: { at: "top-right", style: "serif", color: "#c9a35a" }, motifs: [m("eagle", 40, 50, 100, "#5e5e5e")] }),
+  "Celesta@federal": s("federal", "matte", rad("70% 45%", "#2a2a2a", "#161616 50%", "#0a0a0a"), W, { label: { at: "top-right", style: "serif", color: "#c9a35a" }, motifs: [m("swooping-eagle", 70, 58, 56, "#000000")] }),
   MagniFi: s("federal", "metal", lin(135, "#6a4028", "#3a2416 50%", "#1c120b"), W, { texture: "brushed", textureColor: "#ffffff", label: { at: "center", color: "#c9a24a" }, motifs: [m("fi-script", 66, 50, 46, "#c9a24a", { o: 0.9 })] }),
 
   "Magnus Burgundy": s("axis", "metal", "#141013", "#e8e4e6", { vertical: true, label: { at: "top-right" }, motifs: [m("feather", 62, 56, 90, "#8a1d4a")] }),

@@ -53,7 +53,16 @@ export function withReviewed(checks: Check[], reviewed: ReviewedChecks): Check[]
  * @param paidAt ISO timestamp when the bill was settled, when it has been.
  *   A settled bill is not overdue, so the due check reports that instead.
  */
-export function runChecks(parsed: ParsedStatement, priors: PriorStatementInfo[], paidAt?: string | null): Check[] {
+/**
+ * @param feeType The yearly fee the cardholder marked the card with, so a fee charged on a lifetime free card is
+ *   called out on its own.
+ */
+export function runChecks(
+  parsed: ParsedStatement,
+  priors: PriorStatementInfo[],
+  paidAt?: string | null,
+  feeType?: "paid" | "ltf" | null,
+): Check[] {
   const { transactions: txns, summary } = parsed;
   const checks: Check[] = [];
   const debits = txns.filter((t) => t.type === "debit");
@@ -122,6 +131,15 @@ export function runChecks(parsed: ParsedStatement, priors: PriorStatementInfo[],
       ? { id: "fees", label: "Fee charges", status: "warn", detail: `${fees.length} fee(s) detected totalling ${inr(sum(fees.map((f) => f.amount)))}: ${fees.map((f) => `${f.description} (${inr(f.amount)})`).join("; ")}. Banks often reverse annual and joining fees on request or on crossing a spend milestone.` }
       : { id: "fees", label: "Fee charges", status: "pass", detail: "No annual, joining, renewal, late or over-limit fees found." }
   );
+  const yearly = fees.filter((t) => /annual|joining|membership|renewal/i.test(t.description));
+  if (feeType === "ltf" && yearly.length) {
+    checks.push({
+      id: "ltf-fee",
+      label: "Yearly fee on a lifetime free card",
+      status: "fail",
+      detail: `This card is marked lifetime free, yet ${inr(sum(yearly.map((t) => t.amount)))} was charged as ${yearly.map((t) => t.description).join("; ")}. Ask the bank to reverse it along with the GST on it, or change the card to Paid if its terms have changed.`,
+    });
+  }
 
   const interest = txns.filter(
     (t) =>
@@ -140,16 +158,27 @@ export function runChecks(parsed: ParsedStatement, priors: PriorStatementInfo[],
   if (gst.length)
     checks.push({ id: "gst", label: "GST on charges", status: "warn", detail: `${inr(sum(gst.map((t) => t.amount)))} of GST levied on fees or interest. If the underlying fee is reversed, request reversal of the GST as well.` });
 
-  const seen = new Map<string, number>();
+  // Only charges count: two refunds of the same amount on one day are routine.
+  const seen = new Map<string, { label: string; date: string; amount: number; count: number }>();
   for (const t of txns) {
+    if (t.type !== "debit") continue;
     const k = `${t.date}|${t.description.toLowerCase()}|${t.amount}`;
-    seen.set(k, (seen.get(k) ?? 0) + 1);
+    const hit = seen.get(k);
+    if (hit) hit.count++;
+    else seen.set(k, { label: t.description, date: t.date, amount: t.amount, count: 1 });
   }
-  const dupes = [...seen.entries()].filter(([, n]) => n > 1);
+  const dupes = [...seen.values()].filter((d) => d.count > 1);
+  const extra = sum(dupes.map((d) => d.amount * (d.count - 1)));
   checks.push(
     dupes.length
-      ? { id: "duplicates", label: "Duplicate charges", status: "warn", detail: `${dupes.length} identical date, merchant, and amount pair(s): ${dupes.map(([k]) => k.split("|")[1]).slice(0, 3).join(", ")}. A repeated charge may be a double swipe and can be disputed.` }
-      : { id: "duplicates", label: "Duplicate charges", status: "pass", detail: "No identical duplicate transactions." }
+      ? {
+          id: "duplicates",
+          label: "Duplicate charges",
+          status: "warn",
+          detail: `${dupes.length === 1 ? "1 charge appears" : `${dupes.length} charges appear`} more than once on the same day, ${inr(extra).replace(/\.00$/, "")} in repeats. A repeated charge may be a double swipe and can be disputed.`,
+          items: dupes,
+        }
+      : { id: "duplicates", label: "Duplicate charges", status: "pass", detail: "No charge appears twice on the same day." }
   );
 
   const cash = txns.filter((t) => /cash advance|atm wdl|atm withdrawal/i.test(t.description));

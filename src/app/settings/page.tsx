@@ -284,7 +284,7 @@ export default function Settings() {
             value={cardQuery}
             onChange={(e) => setCardQuery(e.target.value)}
             placeholder="Search cards…"
-            className="mb-3 w-full rounded-lg border border-line bg-surface2 px-3 py-1.5 text-sm outline-none placeholder:text-muted focus:border-accent sm:w-64"
+            className="quiet-focus mb-3 w-full rounded-lg border border-line bg-surface2 px-3 py-1.5 text-sm outline-none placeholder:text-muted focus:border-accent sm:w-64"
           />
         )}
         {cards.length > 0 ? (

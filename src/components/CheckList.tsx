@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check } from "@/lib/types";
+import { inr } from "@/lib/format";
 
 function Icon({ status, delay, reviewed }: { status: Check["status"]; delay: string; reviewed?: boolean }) {
   const style = { "--d": delay } as React.CSSProperties;
@@ -57,6 +58,22 @@ export default function CheckList({
               )}
             </p>
             <p className={`mt-0.5 text-sm leading-snug ${c.reviewed ? "text-muted" : "text-ink2"}`}>{c.detail}</p>
+            {c.items && c.items.length > 0 && !c.reviewed && (
+              <ul className="check-items mt-2">
+                {c.items.map((it) => (
+                  <li key={`${it.date}|${it.label}|${it.amount}`}>
+                    <span className="min-w-0 truncate font-medium text-ink">{it.label}</span>
+                    <span className="shrink-0 text-muted tabular">
+                      {new Date(`${it.date}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                    </span>
+                    <span className="ml-auto shrink-0 tabular">{inr(it.amount)}</span>
+                    <span className="check-count tabular" title={`Charged ${it.count} times`}>
+                      ×{it.count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {onReview && c.status !== "pass" && (
               <button
                 type="button"

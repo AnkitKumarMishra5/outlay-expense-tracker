@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
   const sum = (type: string) =>
     Math.round(txns.filter((t) => t.type === type).reduce((a, t) => a + t.amount, 0) * 100) / 100;
 
+  const finite = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null);
   const stmtId = uid();
   const ts = now();
   const month = statementMonthFor(
@@ -94,8 +95,9 @@ export async function POST(req: NextRequest) {
     await q(
       `INSERT INTO statements (id, user_id, card_id, period_start, period_end, statement_date, due_date,
          total_due, min_due, total_debits, total_credits, stated_debits, stated_credits, previous_balance,
-         txn_count, checks_json, paid_at, filename, parser, created_at, statement_month)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+         txn_count, checks_json, paid_at, filename, parser, created_at, statement_month,
+         reward_balance, reward_earned, reward_unit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
       [
         stmtId, userId, body.cardId, s.periodStart ?? null, s.periodEnd ?? null, s.statementDate ?? null,
         s.dueDate ?? null, s.totalDue ?? null, s.minDue ?? null, sum("debit"), sum("credit"),
@@ -103,6 +105,8 @@ export async function POST(req: NextRequest) {
         txns.length, JSON.stringify(body.checks ?? []), body.paid ? ts : null,
         String(body.filename ?? "").slice(0, 120),
         "heuristic", ts, month,
+        finite(s.rewardBalance), finite(s.rewardEarned),
+        ["points", "miles", "coins", "cashback"].includes(String(s.rewardUnit)) ? s.rewardUnit : null,
       ]
     );
     for (const t of txns) {

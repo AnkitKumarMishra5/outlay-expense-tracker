@@ -1,4 +1,5 @@
 import type { LayoutRow } from "./pdf";
+import { readRewards } from "./rewardPoints";
 import { ParsedStatement, ParsedTxn, StatementSummary } from "./types";
 import { categorize, FEE_RE, INTL_RE, type CategoryRule } from "./categories";
 
@@ -12,7 +13,8 @@ const DATE_RE = /^(\d{2})[\/\-.](\d{2})[\/\-.](\d{2,4})\b/;
  */
 const LEADING_NOISE_RE = /^(.{0,10}?)(\d{2})[\/\-.](\d{2})[\/\-.](\d{2,4})\b/;
 
-const NAMED_DATE_RE = /^(\d{1,2})[\s-]?([A-Za-z]{3,9})\.?,?[\s\-'\u2019]+(\d{4}|\d{2})\b(?!\.\d|,\d(?!\d?:\d))/;
+// The year may run straight on from the month when it has four digits.
+const NAMED_DATE_RE = /^(\d{1,2})[\s-]?([A-Za-z]{3,9})\.?,?[\s\-'\u2019]*(\d{4}|(?<=[\s\-'\u2019])\d{2})\b(?!\.\d|,\d(?!\d?:\d))/;
 
 const MONTH_FIRST_ROW_RE = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4}|\d{2})\b(?![.,]\d)/;
 
@@ -231,6 +233,12 @@ export function heuristicParse(input: string, inputLayout?: LayoutRow[], rules: 
     t.description === "Unlabelled transaction" &&
     t.date === summary.dueDate &&
     (t.amount === summary.minDue || t.amount === Math.abs(summary.totalDue ?? NaN));
+  const rewards = readRewards(text);
+  if (rewards) {
+    summary.rewardBalance = rewards.balance;
+    summary.rewardEarned = rewards.earned;
+    summary.rewardUnit = rewards.unit;
+  }
   return { parser: "heuristic", summary, transactions: transactions.filter((t) => !isDue(t)) };
 }
 
