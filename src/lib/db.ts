@@ -156,6 +156,10 @@ const MIGRATIONS = [
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS stated_credits DOUBLE PRECISION`,
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS paid_at TEXT`,
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS previous_balance DOUBLE PRECISION`,
+  // The rewards the card held at the statement's close, as the statement printed them.
+  `ALTER TABLE statements ADD COLUMN IF NOT EXISTS reward_balance DOUBLE PRECISION`,
+  `ALTER TABLE statements ADD COLUMN IF NOT EXISTS reward_earned DOUBLE PRECISION`,
+  `ALTER TABLE statements ADD COLUMN IF NOT EXISTS reward_unit TEXT`,
   // Findings the cardholder has looked at and accepted. Kept apart from
   // checks_json, which is rebuilt whenever a transaction changes.
   `ALTER TABLE statements ADD COLUMN IF NOT EXISTS reviewed_checks TEXT NOT NULL DEFAULT '{}'`,

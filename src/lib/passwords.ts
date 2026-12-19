@@ -116,7 +116,7 @@ const TOKEN_VALUES: Record<string, (p: Parts) => string> = {
 };
 
 export const SAMPLE_IDENTITY = {
-  name: "Priya Nair",
+  name: "Priyanka Mishra",
   dob: "1992-03-15",
   first4: "4532",
   last4: "4321",

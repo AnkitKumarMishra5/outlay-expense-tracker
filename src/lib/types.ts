@@ -21,6 +21,10 @@ export interface StatementSummary {
   statedCredits?: number;
   /** The balance brought forward, when the statement prints its own arithmetic. */
   previousBalance?: number;
+  /** The points, miles, coins or cashback the card holds at the statement's close, and what it earned. */
+  rewardBalance?: number;
+  rewardEarned?: number;
+  rewardUnit?: "points" | "miles" | "coins" | "cashback";
 }
 
 export type CheckStatus = "pass" | "warn" | "fail";
@@ -30,6 +34,8 @@ export interface Check {
   label: string;
   status: CheckStatus;
   detail: string;
+  /** Rows behind the finding, when it is about specific transactions. */
+  items?: { label: string; date: string; amount: number; count: number }[];
   /** Set from statements.reviewed_checks when shown, never saved in checks_json. */
   reviewed?: boolean;
 }

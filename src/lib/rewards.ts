@@ -238,14 +238,21 @@ function cleanRule(v: unknown): RewardRule | null {
  * Takes updated rules from the model and keeps only what fits: known cards, known kinds of spend, numbers in
  * range, short plain text. Anything a card's update leaves out keeps its earlier value.
  */
-export function mergeBook(current: RewardBook, update: unknown, checkedOn: string): RewardBook {
+export function mergeBook(
+  current: RewardBook,
+  update: unknown,
+  checkedOn: string,
+  added: { key: string; bankId: string; name: string }[] = []
+): RewardBook {
   const u = (update && typeof update === "object" ? update : {}) as Record<string, unknown>;
   const incoming = Array.isArray(u.cards) ? u.cards : [];
-  const cards = current.cards.map((card) => {
-    const o = incoming.find(
-      (x): x is Record<string, unknown> => !!x && typeof x === "object" && norm(String((x as Record<string, unknown>).key ?? "")) === norm(card.key)
+  const answerFor = (key: string) =>
+    incoming.find(
+      (x): x is Record<string, unknown> => !!x && typeof x === "object" && norm(String((x as Record<string, unknown>).key ?? "")) === norm(key)
     );
-    if (!o) return card;
+  const apply = (card: CardRules): CardRules | null => {
+    const o = answerFor(card.key);
+    if (!o) return null;
     const base = (o.base && typeof o.base === "object" ? o.base : {}) as Record<string, unknown>;
     const rules = Array.isArray(o.rules) ? o.rules.map(cleanRule).filter((r): r is RewardRule => !!r).slice(0, 12) : [];
     return {
@@ -257,7 +264,26 @@ export function mergeBook(current: RewardBook, update: unknown, checkedOn: strin
       excluded: Array.isArray(o.excluded) ? (o.excluded.filter((x) => CATEGORY_IDS.includes(x as RewardCategory)) as RewardCategory[]) : card.excluded,
       rules: rules.length ? rules : card.rules,
     };
-  });
+  };
+  const cards = current.cards.map((card) => apply(card) ?? card);
+  // Cards the book did not know yet join it once the answer covers them.
+  for (const a of added) {
+    if (cards.some((c) => c.bankId === a.bankId && norm(c.key) === norm(a.key))) continue;
+    const blank: CardRules = {
+      key: a.key,
+      aliases: [],
+      bankId: a.bankId,
+      name: a.name,
+      annualFee: 0,
+      feeWaiver: "",
+      forexMarkup: 3.5,
+      base: { rate: 0, cap: null, note: "" },
+      excluded: [],
+      rules: [],
+    };
+    const filled = apply(blank);
+    if (filled && (filled.base.rate > 0 || filled.rules.length)) cards.push(filled);
+  }
   const offers = Array.isArray(u.offers)
     ? u.offers
         .map((v): CardOffer | null => {

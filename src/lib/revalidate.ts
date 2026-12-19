@@ -37,6 +37,7 @@ export async function revalidate(q: Query, userId: string, statementId: string) 
      WHERE card_id = $1 AND user_id = $2 AND id <> $3`,
     [stmt.card_id, userId, statementId]
   );
+  const feeRs = await q("SELECT fee_type FROM cards WHERE id = $1 AND user_id = $2", [stmt.card_id, userId]);
   const priors: PriorStatementInfo[] = priorRs.rows.map((r) => ({
     periodStart: r.period_start as string | null,
     periodEnd: r.period_end as string | null,
@@ -62,7 +63,8 @@ export async function revalidate(q: Query, userId: string, statementId: string) 
       transactions: txns,
     },
     priors,
-    stmt.paid_at as string | null
+    stmt.paid_at as string | null,
+    feeRs.rows[0]?.fee_type as "paid" | "ltf" | null
   );
 
   await q(

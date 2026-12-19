@@ -35,6 +35,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import SectionTitle from "@/components/SectionTitle";
 import CardThumb from "@/components/CardThumb";
+import PointsHeld from "@/components/PointsHeld";
 import { getJson } from "@/lib/api";
 import { inr } from "@/lib/format";
 import { CardRow } from "@/lib/types";
@@ -252,7 +253,7 @@ export default function Rewards() {
       else {
         setBook(data.book);
         setQuota(data.quota);
-        setNotice({ tone: "ok", text: `Updated · ${data.book.offers.length} offers` });
+        setNotice({ tone: "ok", text: data.note ?? `Updated · ${data.book.offers.length} offers` });
       }
     } catch {
       setNotice({ tone: "bad", text: "Could not reach the server." });
@@ -482,6 +483,7 @@ export default function Rewards() {
           </div>
 
           <div className="min-w-0 space-y-4">
+            <PointsHeld cards={cards} />
             <section className="card p-4 sm:p-5">
               <SectionTitle icon={Sparkles}>At a glance</SectionTitle>
               <div className="reward-glance mt-3">

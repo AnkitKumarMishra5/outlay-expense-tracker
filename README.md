@@ -52,7 +52,7 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **Rewards.** Pick what you're buying, or just type it, and every card is ranked by the value it gives back, with caps and the spend that still earns the full rate. Gemini keeps the reward rules and current offers up to date, and suggests lifetime-free cards that fill the gaps in your wallet. Rules that change on a known date switch over on that day.
 
 <p align="center">
-  <img src="docs/screenshots/rewards.png" width="900" alt="Rewards page: a search box with example purchases, a grid of spend categories with online shopping picked, cards ranked by value back with notes and caps, the best card per category at a glance, and suggested cards to add tagged lifetime free or with their yearly fee">
+  <img src="docs/screenshots/rewards.png" width="900" alt="Rewards page: a search box with example purchases, the points each card holds with a total, cards ranked by value back for online shopping with notes and caps, the best card per category at a glance, and suggested cards to add">
 </p>
 
 **The calendar.** Daily spend and every bill due on one grid. Amber is due, green is settled, and a ring marks a date that is only partly settled.
@@ -76,7 +76,7 @@ Scope is narrow on purpose: credit card statements only. Not budgeting, not net 
 **Statements.** Grouped by statement month, each one stamped settled or showing what is still due.
 
 <p align="center">
-  <img src="docs/screenshots/statements.png" width="900" alt="Statement list for November: eight statements with their amounts, a settled stamp on the ones paid and an overdue label on the rest">
+  <img src="docs/screenshots/statements.png" width="900" alt="Statement list for November: the total due with five of eight settled and a progress bar, then one row per statement with its card design, billing period, a verified, warning or issue badge, the amount, and when it was settled or is due, with a Mark as settled button on the unpaid ones">
 </p>
 
 **Import, by upload or by email.** Drop a month of PDFs at once, or let statements arrive by themselves from Gmail. Either way each one is unlocked, read and matched to a card, and nothing is written until you approve it. Email sync is set up as a short guided wizard, from a main or a spare Gmail account.

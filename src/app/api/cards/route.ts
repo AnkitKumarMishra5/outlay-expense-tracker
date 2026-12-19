@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const userId = await currentUserId(req);
   if (!userId) return unauthorized();
-  const { bankId, cardLabel, last4, first4, customPassword } = await req.json();
+  const { bankId, cardLabel, last4, first4, customPassword, feeType } = await req.json();
   const bank = bankById(bankId);
   if (!bankId || typeof cardLabel !== "string" || !cardLabel.trim()) {
     return NextResponse.json({ error: "Bank and card name are required." }, { status: 400 });
@@ -45,11 +45,14 @@ export async function POST(req: NextRequest) {
   if (first4 && !/^\d{4}$/.test(first4)) {
     return NextResponse.json({ error: "First 4 digits must be exactly 4 digits." }, { status: 400 });
   }
+  if (feeType !== undefined && feeType !== null && feeType !== "paid" && feeType !== "ltf") {
+    return NextResponse.json({ error: "Fee type must be paid or lifetime free." }, { status: 400 });
+  }
   const c = await db();
   const id = uid();
   await c.execute(
-    `INSERT INTO cards (id, user_id, bank_id, bank_name, card_label, last4_enc, first4_enc, password_enc, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO cards (id, user_id, bank_id, bank_name, card_label, last4_enc, first4_enc, password_enc, fee_type, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       id,
       userId,
@@ -59,6 +62,7 @@ export async function POST(req: NextRequest) {
       last4 ? encrypt(String(last4), userId) : null,
       first4 ? encrypt(String(first4), userId) : null,
       customPassword ? encrypt(String(customPassword), userId) : null,
+      feeType ?? null,
       now(),
     ]
   );

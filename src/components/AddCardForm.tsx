@@ -10,6 +10,7 @@ export default function AddCardForm({ onAdded }: { onAdded: () => void }) {
   const [cardLabel, setCardLabel] = useState("");
   const [last4, setLast4] = useState("");
   const [first4, setFirst4] = useState("");
+  const [feeType, setFeeType] = useState<"ltf" | "paid" | null>(null);
   const [useCustomPw, setUseCustomPw] = useState(false);
   const [customPassword, setCustomPassword] = useState("");
   const [error, setError] = useState("");
@@ -39,6 +40,7 @@ export default function AddCardForm({ onAdded }: { onAdded: () => void }) {
         cardLabel,
         last4: last4 || undefined,
         first4: first4 || undefined,
+        feeType: feeType ?? undefined,
         customPassword: useCustomPw ? customPassword : undefined,
       }),
     }).catch(() => null);
@@ -50,6 +52,7 @@ export default function AddCardForm({ onAdded }: { onAdded: () => void }) {
     setCardLabel("");
     setLast4("");
     setFirst4("");
+    setFeeType(null);
     setCustomPassword("");
     setUseCustomPw(false);
     onAdded();
@@ -107,6 +110,17 @@ export default function AddCardForm({ onAdded }: { onAdded: () => void }) {
             inputMode="numeric"
           />
         </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-ink2">
+        Yearly fee
+        <div className="fee-toggle" role="radiogroup" aria-label="Yearly fee">
+          {(["ltf", "paid"] as const).map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={feeType === t} onClick={() => setFeeType(feeType === t ? null : t)}>
+              {t === "ltf" ? "Lifetime free" : "Paid"}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-muted">optional, change it any time in the card&apos;s details</span>
       </div>
       <p className="text-xs text-muted">
         Some issuers build the statement password from the card digits. Outlay never asks for the middle eight, so a full
