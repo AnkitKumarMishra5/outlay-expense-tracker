@@ -37,11 +37,24 @@ export default function CalendarFeed() {
 
   async function copy() {
     if (!url) return;
+    let done = false;
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {}
+      done = true;
+    } catch {
+      // Some browsers and embedded views refuse the clipboard API; copying the selected field still works there.
+      const field = document.getElementById("calendar-link") as HTMLInputElement | null;
+      if (field) {
+        field.focus();
+        field.select();
+        try {
+          done = document.execCommand("copy");
+        } catch {}
+      }
+    }
+    if (!done) return toast.push("Could not copy", { detail: "The link is selected; press Ctrl or Cmd + C.", tone: "bad" });
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   }
 
   const webcal = url?.replace(/^https?:/, "webcal:");
