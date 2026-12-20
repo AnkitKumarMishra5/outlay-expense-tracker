@@ -16,6 +16,13 @@ export default function CalendarFeed() {
     getJson<{ url: string | null }>("/api/calendar").then((d) => setUrl(d?.url ?? null));
   }, []);
 
+  // Linked from the Bills panel; the cards above load late and push this down, so scroll once they have.
+  useEffect(() => {
+    if (url === undefined || window.location.hash !== "#bill-calendar") return;
+    const t = setTimeout(() => document.getElementById("bill-calendar")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
+    return () => clearTimeout(t);
+  }, [url]);
+
   async function call(method: "POST" | "DELETE") {
     setBusy(true);
     const res = await fetch("/api/calendar", { method }).catch(() => null);
@@ -40,7 +47,7 @@ export default function CalendarFeed() {
   const webcal = url?.replace(/^https?:/, "webcal:");
 
   return (
-    <section className="card p-5">
+    <section id="bill-calendar" className="card scroll-mt-20 p-5">
       <h2 className="mb-1 flex items-center gap-2 text-sm font-medium text-ink2">
         <CalendarDays size={15} className="text-accent" aria-hidden /> Bill calendar
       </h2>

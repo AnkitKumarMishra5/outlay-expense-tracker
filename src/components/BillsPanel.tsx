@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import SectionTitle from "@/components/SectionTitle";
-import { CalendarClock, Check, ChevronDown, Undo2 } from "lucide-react";
+import { CalendarClock, CalendarPlus, Check, ChevronDown, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { motion } from "motion/react";
 import BankBadge from "./BankBadge";
 import PayoffBar from "./PayoffBar";
@@ -46,8 +47,11 @@ export default function BillsPanel({
   cards,
   activeId,
   month,
+  calendarHref = "/settings#bill-calendar",
 }: {
   bills: Bill[];
+  /** Where "Add to calendar" leads; the demo sends visitors to sign up instead. */
+  calendarHref?: string;
   onSettle?: (id: string, settled: boolean) => Promise<void> | void;
   /** Only used to pad the all-clear fan when a cycle had one or two bills. */
   cards?: CardRow[];
@@ -165,14 +169,23 @@ export default function BillsPanel({
           </span>{" "}
           {period}
         </p>
-        {currentSettled.length > 0 && (
-          <button
-            onClick={() => setShowSettled((v) => !v)}
-            className="ml-auto shrink-0 rounded-md border border-line px-2 py-1 text-[11px] text-ink2 transition-colors hover:border-muted hover:text-ink"
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {currentSettled.length > 0 && (
+            <button
+              onClick={() => setShowSettled((v) => !v)}
+              className="rounded-md border border-line px-2 py-1 text-[11px] text-ink2 transition-colors hover:border-muted hover:text-ink"
+            >
+              {showSettled ? `Show ${open.length} outstanding` : `Show ${currentSettled.length} settled`}
+            </button>
+          )}
+          <Link
+            href={calendarHref}
+            title="Get every bill in Google or Apple Calendar"
+            className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline"
           >
-            {showSettled ? `Show ${open.length} outstanding` : `Show ${currentSettled.length} settled`}
-          </button>
-        )}
+            <CalendarPlus size={13} aria-hidden /> Add to calendar
+          </Link>
+        </div>
       </div>
 
       {/* The month drawn as the bills it is made of, so what is left to clear
