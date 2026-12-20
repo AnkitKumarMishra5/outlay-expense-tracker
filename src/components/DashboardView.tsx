@@ -283,6 +283,7 @@ export default function DashboardView({
             cards={cards}
             activeId={activeId}
             month={month}
+            calendarHref={demo ? "/register" : undefined}
           />
 
           <div
