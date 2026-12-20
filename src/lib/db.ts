@@ -111,6 +111,14 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_stmt_user_card ON statements(user_id, card_id)`,
   `CREATE INDEX IF NOT EXISTS idx_cards_user ON cards(user_id)`,
   // One import token per user, kept only as a hash.
+  // A private calendar feed of unpaid bills. The secret is kept encrypted so the link can be shown again, and hashed
+  // so a feed request can find its owner without decrypting every row.
+  `CREATE TABLE IF NOT EXISTS calendar_feeds (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_enc TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS email_import (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     token_hash TEXT NOT NULL UNIQUE,

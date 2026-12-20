@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AddCardForm from "@/components/AddCardForm";
 import CategoryRules from "@/components/CategoryRules";
+import CalendarFeed from "@/components/CalendarFeed";
 import CardWallet from "@/components/CardWallet";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { CardRow } from "@/lib/types";
@@ -306,6 +307,8 @@ export default function Settings() {
       </section>
 
       <CategoryRules />
+
+      <CalendarFeed />
 
       <section className="card p-5">
         <h2 className="mb-2 text-sm font-medium text-ink2">Your data</h2>

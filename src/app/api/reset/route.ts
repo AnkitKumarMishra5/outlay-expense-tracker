@@ -17,6 +17,7 @@ export async function POST(req: NextRequest) {
     await q("DELETE FROM profile WHERE user_id = $1", [userId]);
     await q("DELETE FROM inbox_files WHERE user_id = $1", [userId]);
     await q("DELETE FROM email_import WHERE user_id = $1", [userId]);
+    await q("DELETE FROM calendar_feeds WHERE user_id = $1", [userId]);
   });
   return NextResponse.json({ ok: true });
 }

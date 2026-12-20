@@ -45,6 +45,8 @@ export async function proxy(req: NextRequest) {
   }
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
+  // Calendar apps fetch the bills feed with no session; the secret in the path is the key.
+  if (pathname.startsWith("/api/calendar/feed/")) return NextResponse.next();
 
   const claims = await verifyToken(secret, req.cookies.get(SESSION_COOKIE)?.value);
   if (!claims) {
