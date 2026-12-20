@@ -51,6 +51,7 @@ export default function StructuredData() {
       "@id": `${siteUrl}/#website`,
       url: `${siteUrl}/`,
       name: APP_NAME,
+      alternateName: ["Outlay Expense Tracker", `${APP_NAME} by ${DEVELOPER.name}`],
       description: APP_TAGLINE,
       inLanguage: "en-IN",
       about: { "@id": APP_ID },
